@@ -5,10 +5,11 @@ export type WizardStepDirection = 'forward' | 'back'
 
 export function animateWizardStep(el: Element, direction: WizardStepDirection) {
   if (prefersReducedMotion()) {
-    return animateChrome(el, { opacity: [0, 1], transform: 'none' })
+    animateChrome(el, { opacity: [0, 1], transform: 'none' })
+    return
   }
   const fromX = direction === 'forward' ? '16px' : '-16px'
-  return animateChrome(el, {
+  animateChrome(el, {
     opacity: [0, 1],
     transform: [`translateX(${fromX})`, 'translateX(0px)'],
   })

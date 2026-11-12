@@ -5,6 +5,8 @@ type WelcomeStepProps = {
   headingId: string
   restorePending: boolean
   samplePending: boolean
+  /** False while SQLite is still opening (early-paint path). */
+  storageReady?: boolean
   restoreError: string | null
   sampleError: string | null
   onContinue: () => void
@@ -16,6 +18,7 @@ export function WelcomeStep({
   headingId,
   restorePending,
   samplePending,
+  storageReady = true,
   restoreError,
   sampleError,
   onContinue,
@@ -23,6 +26,7 @@ export function WelcomeStep({
   onRestoreClick,
 }: WelcomeStepProps) {
   const busy = restorePending || samplePending
+  const storageBusy = !storageReady
   return (
     <>
       <div className="space-y-2">
@@ -51,20 +55,28 @@ export function WelcomeStep({
           variant="secondary"
           size="lg"
           className="pressable min-h-11 w-full"
-          disabled={busy}
+          disabled={busy || storageBusy}
           onClick={onExploreSample}
         >
-          {samplePending ? 'Loading sample…' : 'Explore with sample data'}
+          {samplePending
+            ? 'Loading sample…'
+            : storageBusy
+              ? 'Preparing storage…'
+              : 'Explore with sample data'}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="lg"
           className="pressable min-h-11 w-full"
-          disabled={busy}
+          disabled={busy || storageBusy}
           onClick={onRestoreClick}
         >
-          {restorePending ? 'Restoring…' : 'Restore a backup'}
+          {restorePending
+            ? 'Restoring…'
+            : storageBusy
+              ? 'Preparing storage…'
+              : 'Restore a backup'}
         </Button>
         {sampleError ? (
           <p className="text-sm text-destructive" role="alert">

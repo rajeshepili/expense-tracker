@@ -18,6 +18,7 @@ type MoneyStepProps = {
   currency: string
   budget: string
   restorePending: boolean
+  storageReady?: boolean
   restoreError: string | null
   onCurrencyChange: (value: string) => void
   onBudgetChange: (value: string) => void
@@ -32,6 +33,7 @@ export function MoneyStep({
   currency,
   budget,
   restorePending,
+  storageReady = true,
   restoreError,
   onCurrencyChange,
   onBudgetChange,
@@ -122,11 +124,15 @@ export function MoneyStep({
         ) : null}
         <button
           type="button"
-          className="pressable text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          disabled={restorePending}
+          className="pressable text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+          disabled={restorePending || !storageReady}
           onClick={onRestoreClick}
         >
-          {restorePending ? 'Restoring…' : 'Restore a backup instead'}
+          {restorePending
+            ? 'Restoring…'
+            : !storageReady
+              ? 'Preparing storage…'
+              : 'Restore a backup instead'}
         </button>
         {restoreError ? (
           <p className="text-sm text-destructive" role="alert">

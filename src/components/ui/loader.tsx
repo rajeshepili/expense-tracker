@@ -31,11 +31,25 @@ export const FIRST_LOAD = {
    * Transform-led; opacity only drops after most of the travel.
    */
   exitMs: 720,
-  /** At least two full shimmer loops before leaving, even if boot is fast. */
-  minCycles: 2,
+  /**
+   * After enter, shimmer at least this long before settle may start — enough
+   * for the sheen to read, not a full cycle. Settle/collapse/exit stay smooth.
+   */
+  minLoopMs: 800,
+  /**
+   * Production: 1 = boot-bound (minLoopMs floor). Playground “Min 2” forces
+   * two full cycleMs dwells for A/B.
+   */
+  minCycles: 1,
   /** PRM: brief hold, then opacity cross-fade only (no collapse/slide). */
   reducedHoldMs: 480,
 } as const
+
+/** Time that must elapse in `loop` before settle is allowed. */
+export function firstLoadSettleFloorMs(minCycles: number, cycleMs: number) {
+  if (minCycles >= 2) return minCycles * cycleMs
+  return FIRST_LOAD.minLoopMs
+}
 
 export type WordmarkShimmerLoaderProps = React.ComponentProps<'p'> & {
   cycleMs?: number
@@ -256,13 +270,20 @@ export function usePrefersReducedMotion() {
 export type FirstLoadControllerOptions = {
   /** True when bootstrap finished (ready or onboarding). */
   bootReady: boolean
+  /**
+   * When false, timers stay idle (AppGate waits on OPFS peek). Returning-user
+   * path flips this on; first-run calls `dismiss` instead.
+   */
+  active?: boolean
   minCycles?: number
   cycleMs?: number
 }
 
 /**
- * Drives enter → loop (min cycles) → settle → exit.
- * Exit waits for bootReady AND min dwell (cycles or time); never cuts mid-shimmer.
+ * Drives enter → loop → settle → collapse → exit.
+ * Settles as soon as bootReady after a short minLoopMs floor (or a forced
+ * multi-cycle dwell in the playground). Settle/collapse/exit keep the handoff
+ * from feeling abrupt.
  *
  * Animation events align to the sheen when they fire, but timers are the source of
  * truth — Chromium can paint an infinite background-position loop without delivering
@@ -270,6 +291,7 @@ export type FirstLoadControllerOptions = {
  */
 export function useFirstLoadController({
   bootReady,
+  active = true,
   minCycles = FIRST_LOAD.minCycles,
   cycleMs = FIRST_LOAD.cycleMs,
 }: FirstLoadControllerOptions) {
@@ -282,6 +304,8 @@ export function useFirstLoadController({
 
   const bootReadyRef = useRef(bootReady)
   bootReadyRef.current = bootReady
+  const activeRef = useRef(active)
+  activeRef.current = active
   const phaseRef = useRef(phase)
   phaseRef.current = phase
   const cyclesRef = useRef(0)
@@ -300,13 +324,33 @@ export function useFirstLoadController({
   }, [])
 
   const beginSettle = useCallback(() => {
+    if (!activeRef.current) return
     if (phaseRef.current !== 'loop') return
     if (!bootReadyRef.current) return
     beginHandoff()
     setPhase('settle')
   }, [beginHandoff])
 
+  const canSettle = useCallback(() => {
+    if (!activeRef.current) return false
+    if (!bootReadyRef.current) return false
+    if (phaseRef.current !== 'loop') return false
+    const floor = firstLoadSettleFloorMs(
+      minCyclesRef.current,
+      cycleMsRef.current,
+    )
+    const waited = performance.now() - loopStartedAtRef.current
+    // Boot-bound: minLoopMs only. Forced multi-cycle: iterations or full dwell.
+    if (minCyclesRef.current >= 2) {
+      return (
+        cyclesRef.current >= minCyclesRef.current || waited >= floor
+      )
+    }
+    return waited >= floor
+  }, [])
+
   const enterLoop = useCallback(() => {
+    if (!activeRef.current) return
     if (phaseRef.current !== 'enter') return
     loopStartedAtRef.current = performance.now()
     setPhase('loop')
@@ -325,8 +369,21 @@ export function useFirstLoadController({
     setSession((s) => s + 1)
   }, [])
 
+  /** Skip the sheet entirely (first-run onboarding) — content is already the LCP. */
+  const dismiss = useCallback(() => {
+    if (holdTimerRef.current != null) {
+      window.clearTimeout(holdTimerRef.current)
+      holdTimerRef.current = null
+    }
+    document.documentElement.dataset.firstLoad = 'handoff'
+    setShowContent(true)
+    setDone(true)
+    setPhase('exit')
+  }, [])
+
   // PRM: no shimmer loops — short hold after boot, then opacity exit.
   useEffect(() => {
+    if (!active) return
     if (!reduceMotion) return
     if (!bootReady) return
     if (done) return
@@ -335,62 +392,63 @@ export function useFirstLoadController({
       setPhase('exit')
     }, FIRST_LOAD.reducedHoldMs)
     return () => window.clearTimeout(t)
-  }, [reduceMotion, bootReady, done, session, beginHandoff])
+  }, [active, reduceMotion, bootReady, done, session, beginHandoff])
 
   // Enter: animationend preferred; timer fallback if the event never arrives.
   useEffect(() => {
+    if (!active) return
     if (reduceMotion) return
     if (phase !== 'enter') return
+    if (done) return
     const t = window.setTimeout(enterLoop, FIRST_LOAD.enterMs + 80)
     return () => window.clearTimeout(t)
-  }, [phase, reduceMotion, enterLoop, session])
+  }, [active, phase, reduceMotion, enterLoop, session, done])
 
   const onEnterComplete = useCallback(() => {
+    if (!activeRef.current) return
     if (reduceMotion) return
     enterLoop()
   }, [reduceMotion, enterLoop])
 
   const onCycle = useCallback(() => {
+    if (!activeRef.current) return
     if (phaseRef.current !== 'loop') return
     cyclesRef.current += 1
     const next = cyclesRef.current
-    if (bootReadyRef.current && next >= minCyclesRef.current) {
+    if (canSettle()) {
       setCycles(next)
       beginSettle()
       return
     }
     // Defer counter updates — sync setState every loop contended with the sweep.
     startTransition(() => setCycles(next))
-  }, [beginSettle])
+  }, [beginSettle, canSettle])
 
-  // Loop → settle: time + bootReady are authoritative; cycles only align early.
+  // Loop → settle as soon as bootReady after the short floor (not a full cycle).
   useEffect(() => {
+    if (!active) return
     if (reduceMotion) return
     if (phase !== 'loop') return
     if (!bootReady) return
 
-    const minMs = minCyclesRef.current * cycleMsRef.current
+    const floor = firstLoadSettleFloorMs(
+      minCyclesRef.current,
+      cycleMsRef.current,
+    )
     const elapsed = performance.now() - loopStartedAtRef.current
-    const remain = Math.max(0, minMs - elapsed)
+    const remain = Math.max(0, floor - elapsed)
 
     const tryAdvance = () => {
-      if (phaseRef.current !== 'loop') return
-      if (!bootReadyRef.current) return
-      const waited = performance.now() - loopStartedAtRef.current
-      if (
-        cyclesRef.current >= minCyclesRef.current ||
-        waited >= minCyclesRef.current * cycleMsRef.current
-      ) {
-        beginSettle()
-      }
+      if (canSettle()) beginSettle()
     }
 
     const t = window.setTimeout(tryAdvance, remain)
     return () => window.clearTimeout(t)
-  }, [phase, bootReady, reduceMotion, beginSettle, session])
+  }, [active, phase, bootReady, reduceMotion, beginSettle, canSettle, session])
 
   // Settle no longer freezes the mark — shimmer keeps running; then collapse, then lift.
   useEffect(() => {
+    if (!active) return
     if (phase !== 'settle') return
     if (reduceMotion) return
     const t = window.setTimeout(() => {
@@ -398,9 +456,10 @@ export function useFirstLoadController({
       setPhase('collapse')
     }, FIRST_LOAD.settleMs + FIRST_LOAD.holdMs)
     return () => window.clearTimeout(t)
-  }, [phase, reduceMotion])
+  }, [active, phase, reduceMotion])
 
   useEffect(() => {
+    if (!active) return
     if (phase !== 'collapse') return
     if (reduceMotion) return
     // Slight overlap: sheet starts lifting as the word finishes dissolving.
@@ -409,10 +468,11 @@ export function useFirstLoadController({
       setPhase('exit')
     }, Math.round(FIRST_LOAD.collapseMs * 0.7))
     return () => window.clearTimeout(t)
-  }, [phase, reduceMotion])
+  }, [active, phase, reduceMotion])
 
   // Exit → done: animationend preferred; timer so a missing event cannot trap the gate.
   useEffect(() => {
+    if (!active) return
     if (phase !== 'exit') return
     if (done) return
     const ms = reduceMotion ? 280 : FIRST_LOAD.exitMs + 120
@@ -420,7 +480,7 @@ export function useFirstLoadController({
       setDone(true)
     }, ms)
     return () => window.clearTimeout(t)
-  }, [phase, reduceMotion, done, session])
+  }, [active, phase, reduceMotion, done, session])
 
   const onSettleComplete = useCallback(() => {
     // Kept for API compatibility; exit is timer-driven while shimmer continues.
@@ -459,6 +519,7 @@ export function useFirstLoadController({
     onSettleComplete,
     onExitComplete,
     replay,
+    dismiss,
   }
 }
 

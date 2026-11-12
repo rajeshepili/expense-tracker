@@ -19,7 +19,7 @@ function DevLoadersGate() {
     <PageShell scroll="page">
       <PageHeader
         title="First-load gate"
-        description="Dev-only A/B surface for the AppGate cold-start animation."
+        description="Dev-only A/B for the AppGate cold-start animation. Production settles soon after boot (short shimmer floor + settle/exit); Min 2 forces a long dwell."
       />
       <DevGatePreview />
     </PageShell>
@@ -125,7 +125,7 @@ function DevGatePreview() {
           variant={minCycles === 1 ? 'default' : 'outline'}
           onClick={() => setMinCycles(1)}
         >
-          Min 1 cycle
+          Boot-bound
         </Button>
         <Button
           size="sm"

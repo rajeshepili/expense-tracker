@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { expenseCategories } from '#/data/sample-ledger'
-import { COMMON_EXPENSE_CATEGORIES } from '#/data/seed'
+import { COMMON_EXPENSE_CATEGORIES } from '#/data/category-presets'
 
 describe('onboarding category presets', () => {
   it('Select common is a subset of expense presets', () => {

@@ -1,14 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ModeToggle } from '#/app/mode-toggle'
-import { restoreBackup } from '#/data/backup'
-import { COMMON_EXPENSE_CATEGORIES } from '#/data/seed'
-import { completeOnboarding, loadSampleData } from '#/data/repository'
+import { COMMON_EXPENSE_CATEGORIES } from '#/data/category-presets'
 import { APP_NAME } from '#/lib/brand'
 import { getErrorMessage } from '#/lib/errors'
 import { money } from '#/lib/finance'
 import { animateWizardStep } from '#/lib/motion'
-import { invalidateAfter } from '#/lib/query/invalidation'
 import type { AccountType } from '#/lib/types'
 import { clearFromMktParam, fromMarketingHandoff, stepMeta } from './shared'
 import type { WizardStep } from './shared'
@@ -17,7 +14,14 @@ import { CategoriesStep } from './steps/categories'
 import { MoneyStep } from './steps/money'
 import { WelcomeStep } from './steps/welcome'
 
-export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
+export function OnboardingScreen({
+  onComplete,
+  storageReady = true,
+}: {
+  onComplete: () => void
+  /** False until SQLite has finished opening (early-paint onboarding). */
+  storageReady?: boolean
+}) {
   const queryClient = useQueryClient()
   const [fromMkt] = useState(() => fromMarketingHandoff())
   const [step, setStep] = useState<WizardStep>(() =>
@@ -53,8 +57,12 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
   }, [step, direction])
 
   const sampleMutation = useMutation({
-    mutationFn: async () => loadSampleData({ budget: 2500, currency: 'USD' }),
+    mutationFn: async () => {
+      const { loadSampleData } = await import('#/data/repo/settings')
+      return loadSampleData({ budget: 2500, currency: 'USD' })
+    },
     onSuccess: async () => {
+      const { invalidateAfter } = await import('#/lib/query/invalidation')
       await invalidateAfter(queryClient, [
         'settings',
         'transactions',
@@ -93,6 +101,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
       const name = accountName.trim()
       if (!name) throw new Error('Enter an account name')
 
+      const { completeOnboarding } = await import('#/data/repo/settings')
       await completeOnboarding({
         budget: amount,
         currency: code,
@@ -105,6 +114,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
       })
     },
     onSuccess: async () => {
+      const { invalidateAfter } = await import('#/lib/query/invalidation')
       await invalidateAfter(queryClient, [
         'settings',
         'transactions',
@@ -138,6 +148,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
     setRestoreError(null)
     setRestorePending(true)
     try {
+      const { restoreBackup } = await import('#/data/backup')
       await restoreBackup(file)
     } catch (err) {
       setRestorePending(false)
@@ -170,6 +181,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
             headingId={headingId}
             restorePending={restorePending}
             samplePending={sampleMutation.isPending}
+            storageReady={storageReady}
             restoreError={restoreError}
             sampleError={sampleError}
             onContinue={() => go('money', 'forward')}
@@ -188,6 +200,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
             currency={currency}
             budget={budget}
             restorePending={restorePending}
+            storageReady={storageReady}
             restoreError={restoreError}
             onCurrencyChange={setCurrency}
             onBudgetChange={setBudget}
@@ -216,12 +229,15 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
           <CategoriesStep
             headingId={headingId}
             selectedExpenses={selectedExpenses}
-            mutationPending={mutation.isPending}
+            mutationPending={mutation.isPending || !storageReady}
             mutationError={mutation.isError ? mutation.error.message : null}
             onToggleExpense={toggleExpense}
             onSelectCommon={selectCommon}
             onClear={() => setSelectedExpenses([])}
-            onFinish={() => mutation.mutate()}
+            onFinish={() => {
+              if (!storageReady) return
+              mutation.mutate()
+            }}
             onBack={() => go('account', 'back')}
           />
         ) : null}

@@ -1,12 +1,11 @@
 import type { SqliteRemoteDatabase } from 'drizzle-orm/sqlite-proxy'
 import type { SQLocalDrizzle } from 'sqlocal/drizzle'
-import { SITE_MODE } from '#/lib/brand'
-import { migrateSchema } from './migrate'
-import * as schema from './schema'
+import { DATABASE_FILE } from './first-run'
+import type * as schema from './schema'
 
 type AppDb = SqliteRemoteDatabase<typeof schema>
 
-const DATABASE_PATH = 'expense-tracker.sqlite3'
+const DATABASE_PATH = DATABASE_FILE
 
 let db: AppDb | null = null
 let client: SQLocalDrizzle | null = null
@@ -24,25 +23,51 @@ async function openDatabase() {
   }
   if (db && client) return db
 
-  const [{ SQLocalDrizzle }, { drizzle }] = await Promise.all([
+  // Schema + migrations stay off the first-run JS parse path (onboarding LCP).
+  const [
+    { SQLocalDrizzle },
+    { drizzle },
+    { migrateSchema },
+    schemaMod,
+  ] = await Promise.all([
     import('sqlocal/drizzle'),
     import('drizzle-orm/sqlite-proxy'),
+    import('./migrate'),
+    import('./schema'),
   ])
 
   const next = new SQLocalDrizzle({ databasePath: DATABASE_PATH })
+  // SELECT 1 forces WASM/worker bring-up — keep on the critical path.
   await next.sql`SELECT 1`
-  await next.sql`PRAGMA foreign_keys = ON`
   await next.sql`PRAGMA journal_mode = WAL`
+  await next.sql`PRAGMA foreign_keys = ON`
   await next.sql`PRAGMA synchronous = NORMAL`
   await next.sql`PRAGMA wal_autocheckpoint = 1000`
   await next.sql`PRAGMA journal_size_limit = 8388608`
   await migrateSchema(next)
-  await next.sql`PRAGMA wal_checkpoint(TRUNCATE)`
-  const { cleanupOrphanedOpfsBackups } = await import('#/lib/storage-usage')
-  await cleanupOrphanedOpfsBackups(DATABASE_PATH)
 
   client = next
-  db = drizzle(next.driver, next.batchDriver, { schema })
+  db = drizzle(next.driver, next.batchDriver, { schema: schemaMod })
+
+  // Checkpoint + OPFS backup sweep are maintenance — don't block first paint.
+  queueMicrotask(() => {
+    void (async () => {
+      try {
+        await next.sql`PRAGMA wal_checkpoint(TRUNCATE)`
+      } catch {
+        // ignore closed/unavailable during teardown
+      }
+      try {
+        const { cleanupOrphanedOpfsBackups } = await import(
+          '#/lib/storage-usage'
+        )
+        await cleanupOrphanedOpfsBackups(DATABASE_PATH)
+      } catch {
+        // non-fatal
+      }
+    })()
+  })
+
   return db
 }
 
@@ -112,15 +137,5 @@ export async function importDatabaseFile(file: File) {
   reset()
 }
 
-// Warm when SITE_MODE=app and OPFS exists.
-function hasOpfs(): boolean {
-  return (
-    typeof navigator !== 'undefined' &&
-    'storage' in navigator &&
-    typeof navigator.storage.getDirectory === 'function'
-  )
-}
-
-if (typeof window !== 'undefined' && SITE_MODE === 'app' && hasOpfs()) {
-  warmDatabase()
-}
+// Do not auto-warm here — AppGate peeks OPFS first, then warms so first-run
+// onboarding can paint before SELECT 1 creates the DB file. getDb() still warms.

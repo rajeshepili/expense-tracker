@@ -6,6 +6,8 @@ import {
   FirstLoadScreen,
   useFirstLoadController,
 } from '#/components/ui/loader'
+import { OnboardingPaintShell } from '#/app/onboarding/paint-shell'
+import { peekLikelyNeedsOnboarding } from '#/db/first-run'
 import { APP_NAME } from '#/lib/brand'
 import { checkModeConsistency, redirectForCurrentRoute } from '#/lib/site-mode'
 import { queryKeys } from '#/lib/query/keys'
@@ -36,9 +38,15 @@ function gateCaption(status: GateState['status']) {
 export function AppGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [state, setState] = useState<GateState>({ status: 'loading' })
+  const [storageReady, setStorageReady] = useState(false)
+  /** Returning-user path only — first-run skips the brand sheet so the wizard h1 is LCP. */
+  const [gateArmed, setGateArmed] = useState(false)
   const bootReady =
     state.status === 'ready' || state.status === 'onboarding'
-  const firstLoad = useFirstLoadController({ bootReady })
+  const firstLoad = useFirstLoadController({
+    bootReady,
+    active: gateArmed,
+  })
 
   // Client redirect fallback (previews / portless).
   useEffect(() => {
@@ -69,27 +77,46 @@ export function AppGate({ children }: { children: ReactNode }) {
 
     const init = async () => {
       try {
-        // persist() often denied pre-install; non-fatal.
-        try {
-          if (navigator.storage?.persist) {
-            const already = (await navigator.storage.persisted?.()) ?? false
-            if (!already) await navigator.storage.persist()
+        // Kick the onboarding chunk while we peek OPFS (before WASM).
+        void import('#/app/onboarding')
+
+        void (async () => {
+          try {
+            if (navigator.storage?.persist) {
+              const already = (await navigator.storage.persisted?.()) ?? false
+              if (!already) await navigator.storage.persist()
+            }
+          } catch {
+            // non-fatal
           }
-        } catch {
-          // non-fatal
+        })()
+
+        const hint = await peekLikelyNeedsOnboarding()
+        if (cancelled) return
+
+        // First-run / wiped OPFS: paint onboarding before SQLite opens — no brand sheet.
+        if (hint === 'onboarding') {
+          queryClient.setQueryData(queryKeys.onboarding, true)
+          setState({ status: 'onboarding' })
+        } else {
+          // DB file present (or OPFS unavailable): keep the sheet up while WASM opens.
+          setGateArmed(true)
         }
-        const { bootstrapApp, getOverview, repairOrphanTransfers } =
-          await import('#/data/repository')
+
+        // DB module (schema/migrations) loads after the first-run paint decision.
+        const { warmDatabase } = await import('#/db/index')
+        warmDatabase()
+        const { bootstrapApp } = await import('#/data/repo/db')
         const { needsOnboarding } = await bootstrapApp()
         if (cancelled) return
 
-        // After migrate/bootstrap: drop broken transfer legs left by older builds.
-        await repairOrphanTransfers()
-        if (cancelled) return
-
+        setStorageReady(true)
         queryClient.setQueryData(queryKeys.onboarding, needsOnboarding)
         if (!needsOnboarding) {
-          const { currentYearMonth } = await import('#/lib/finance')
+          const [{ currentYearMonth }, { getOverview }] = await Promise.all([
+            import('#/lib/finance'),
+            import('#/data/repo/overview'),
+          ])
           const yearMonth = currentYearMonth()
           void queryClient.query({
             queryKey: queryKeys.overviewMonth(yearMonth),
@@ -103,6 +130,10 @@ export function AppGate({ children }: { children: ReactNode }) {
         setState(
           needsOnboarding ? { status: 'onboarding' } : { status: 'ready' },
         )
+
+        void import('#/data/repo/transfers')
+          .then(({ repairOrphanTransfers }) => repairOrphanTransfers())
+          .catch(() => {})
       } catch (error: unknown) {
         if (!cancelled) {
           setState({ status: 'error', message: messageOf(error) })
@@ -116,6 +147,12 @@ export function AppGate({ children }: { children: ReactNode }) {
       cancelled = true
     }
   }, [queryClient])
+
+  // First-run: drop the sheet so onboarding can be FCP+LCP (not covered by opaque gate).
+  useEffect(() => {
+    if (state.status !== 'onboarding') return
+    firstLoad.dismiss()
+  }, [state.status, firstLoad.dismiss])
 
   useEffect(() => {
     if (state.status !== 'ready') return
@@ -191,19 +228,14 @@ export function AppGate({ children }: { children: ReactNode }) {
   const appBody =
     state.status === 'onboarding' ? (
       <main id="main" className="scroll-panel h-dvh">
-        <Suspense
-          fallback={
-            <div className="flex h-full items-center justify-center p-6">
-              <p className="text-sm text-muted-foreground">Loading…</p>
-            </div>
-          }
-        >
+        <Suspense fallback={<OnboardingPaintShell />}>
           <OnboardingScreen
+            storageReady={storageReady}
             onComplete={() => {
               queryClient.setQueryData(queryKeys.onboarding, false)
               void (async () => {
                 try {
-                  const { getOverview } = await import('#/data/repository')
+                  const { getOverview } = await import('#/data/repo/overview')
                   const { currentYearMonth } = await import('#/lib/finance')
                   const yearMonth = currentYearMonth()
                   const overview = await getOverview(yearMonth)
@@ -216,6 +248,7 @@ export function AppGate({ children }: { children: ReactNode }) {
                     overview.settings,
                   )
                 } catch {
+                  // overview warm is best-effort
                 }
               })()
               setState({ status: 'ready' })
@@ -227,12 +260,20 @@ export function AppGate({ children }: { children: ReactNode }) {
       children
     ) : null
 
+  // First-run mounts the wizard immediately (no showContent wait). Returning users
+  // keep the sheet until handoff so the app paints underneath before the lift.
+  const showAppBody =
+    state.status === 'onboarding' ||
+    firstLoad.showContent ||
+    firstLoad.done
+  const showGate = gateArmed && !firstLoad.done
+
   // Stable tree once content mounts: never unwrap/remount (avoids page-enter flicker).
   // Gate is a physical sheet that lifts up over the already-painted app.
   return (
     <>
-      {(firstLoad.showContent || firstLoad.done) && appBody}
-      {!firstLoad.done ? (
+      {showAppBody ? appBody : null}
+      {showGate ? (
         <FirstLoadScreen
           key={firstLoad.session}
           phase={firstLoad.phase}

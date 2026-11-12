@@ -1,3 +1,5 @@
+import { DATABASE_FILE } from '#/db/first-run'
+
 function isNotFound(err: unknown) {
   return err instanceof DOMException && err.name === 'NotFoundError'
 }
@@ -7,7 +9,7 @@ function isNotFound(err: unknown) {
  * before cleanup. Safe to call on every DB open.
  */
 export async function cleanupOrphanedOpfsBackups(
-  databaseFileName = 'expense-tracker.sqlite3',
+  databaseFileName = DATABASE_FILE,
 ): Promise<number> {
   if (!navigator.storage?.getDirectory) return 0
   let removed = 0

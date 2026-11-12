@@ -259,6 +259,32 @@ CREATE TABLE savings_goals (
     expect(appliedTags(db)).toBe(listMigrationTags().length)
   })
 
+  it('runs ANALYZE only when a migration was applied', async () => {
+    const { sql } = client()
+    const seen: string[] = []
+    const trackingSql = (async (
+      queryTemplate: TemplateStringsArray | string,
+      ...params: unknown[]
+    ) => {
+      const statement =
+        typeof queryTemplate === 'string'
+          ? queryTemplate
+          : queryTemplate.reduce(
+              (acc, part, i) => acc + part + (i < params.length ? '?' : ''),
+              '',
+            )
+      if (statement.trim().toUpperCase() === 'ANALYZE') seen.push('ANALYZE')
+      return sql(queryTemplate as never, ...params)
+    }) as typeof sql
+
+    await migrateSchema({ sql: trackingSql })
+    expect(seen.filter((s) => s === 'ANALYZE')).toHaveLength(1)
+
+    seen.length = 0
+    await migrateSchema({ sql: trackingSql })
+    expect(seen.filter((s) => s === 'ANALYZE')).toHaveLength(0)
+  })
+
   it('repairs orphan transfers after migrate (smoke)', async () => {
     const { db, sql } = client()
     await migrateSchema({ sql })

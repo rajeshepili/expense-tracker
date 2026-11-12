@@ -1,18 +1,13 @@
 import { count, eq } from 'drizzle-orm'
 import { getDb } from '#/db/index'
 import { accounts, categories, settings } from '#/db/schema'
+import { COMMON_EXPENSE_CATEGORIES } from '#/data/category-presets'
 import { expenseCategories } from '#/data/sample-ledger'
 import type { AccountType } from '#/lib/types'
 
-const PRESET_EXPENSE = new Set<string>(expenseCategories)
+export { COMMON_EXPENSE_CATEGORIES }
 
-/** One-tap preset for the Categories wizard step. */
-export const COMMON_EXPENSE_CATEGORIES = [
-  'Food',
-  'Housing',
-  'Transport',
-  'Other',
-] as const satisfies ReadonlyArray<(typeof expenseCategories)[number]>
+const PRESET_EXPENSE = new Set<string>(expenseCategories)
 
 export type OnboardingInput = {
   budget: number

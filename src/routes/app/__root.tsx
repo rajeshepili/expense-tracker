@@ -1,17 +1,12 @@
-import { lazy, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import {
   HeadContent,
   Outlet,
   Scripts,
   createRootRouteWithContext,
 } from '@tanstack/react-router'
-import { InstallNudge } from '#/features/shared/install-nudge'
-import { AppTour } from '#/features/shared/app-tour'
 import { AppGate } from '#/app/app-gate'
-import { AppNav } from '#/app/app-nav'
 import { ThemeProvider } from '#/app/theme-provider'
-import { Toaster } from '#/components/ui/sonner'
-import '#/db/index'
 
 import appCss from '../../styles.css?url'
 import font400Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url'
@@ -23,6 +18,22 @@ import {
   APP_SHORT_NAME,
   SITE_MODE,
 } from '#/lib/brand'
+
+/** Post-onboarding chrome — keep sonner/tour/nav off the first-run parse path. */
+const AppNav = lazy(() =>
+  import('#/app/app-nav').then((m) => ({ default: m.AppNav })),
+)
+const InstallNudge = lazy(() =>
+  import('#/features/shared/install-nudge').then((m) => ({
+    default: m.InstallNudge,
+  })),
+)
+const AppTour = lazy(() =>
+  import('#/features/shared/app-tour').then((m) => ({ default: m.AppTour })),
+)
+const Toaster = lazy(() =>
+  import('#/components/ui/sonner').then((m) => ({ default: m.Toaster })),
+)
 
 interface MyRouterContext {
   queryClient: QueryClient
@@ -163,7 +174,9 @@ function RootComponent() {
       </a>
       <AppGate>
         <div className="flex h-dvh min-h-0 flex-col overflow-hidden">
-          <AppNav />
+          <Suspense fallback={null}>
+            <AppNav />
+          </Suspense>
           <main
             id="main"
             className="page-content min-h-0 flex-1 overflow-hidden pb-[var(--tab-bar-h)] md:pb-0"
@@ -171,8 +184,10 @@ function RootComponent() {
             <Outlet />
           </main>
         </div>
-        <InstallNudge />
-        <AppTour />
+        <Suspense fallback={null}>
+          <InstallNudge />
+          <AppTour />
+        </Suspense>
       </AppGate>
     </>
   )
@@ -187,13 +202,15 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       <body className="h-dvh overflow-hidden antialiased">
         <ThemeProvider defaultTheme="system" storageKey="expense-tracker-theme">
           {children}
-          <Toaster
-            position="bottom-center"
-            richColors
-            closeButton
-            offset={16}
-            mobileOffset={{ bottom: 'calc(var(--tab-bar-h) + 0.75rem)' }}
-          />
+          <Suspense fallback={null}>
+            <Toaster
+              position="bottom-center"
+              richColors
+              closeButton
+              offset={16}
+              mobileOffset={{ bottom: 'calc(var(--tab-bar-h) + 0.75rem)' }}
+            />
+          </Suspense>
         </ThemeProvider>
         {DevtoolsLazy ? <DevtoolsLazy /> : null}
         <Scripts />

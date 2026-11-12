@@ -42,6 +42,12 @@ const config = defineConfig({
     nitro({
       rollupConfig: { external: [/^@sentry\//] },
       serverDir: './server',
+      // Precompress JS/CSS/wasm so Slow-4G LH (and Nitro preview) can serve
+      // Content-Encoding gzip/br — sqlite wasm alone is ~840KiB raw.
+      compressPublicAssets: {
+        gzip: true,
+        brotli: true,
+      },
     }),
     tailwindcss(),
     tanstackStart({
@@ -56,6 +62,8 @@ const config = defineConfig({
         routesDirectory,
         // Watch regenerates the active tree into the import path used by router.tsx.
         generatedRouteTree: 'routeTree.gen.ts',
+        // Start defaults autoCodeSplitting: true — route components (ledger,
+        // recurring, …) land in separate chunks; Overview stays on the critical path.
       },
     }),
     // After the Start plugin regenerates routeTree.gen.ts, mirror it back to the

@@ -121,14 +121,18 @@ export async function migrateSchema(client: SqlClient) {
     appliedWhen = init.when
   }
 
+  let appliedAny = false
   for (const entry of bundled.journal.entries) {
     if (appliedWhen !== null && appliedWhen >= entry.when) continue
     await applyEntry(client, entry)
     appliedWhen = entry.when
+    appliedAny = true
   }
 
-  // ANALYZE after migrations.
-  await execSql(client, 'ANALYZE')
+  // ANALYZE only when schema changed — every cold open was paying for this.
+  if (appliedAny) {
+    await execSql(client, 'ANALYZE')
+  }
 }
 
 export function listMigrationTags() {
