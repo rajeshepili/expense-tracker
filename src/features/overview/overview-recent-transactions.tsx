@@ -223,7 +223,7 @@ export function OverviewRecentTransactions({
                       }
                     : undefined
                 }
-                className="cursor-pointer pressable-row [@media(hover:hover)]:hover:bg-muted/40"
+                className="pressable-row [@media(hover:hover)]:hover:bg-muted/40"
                 onClick={
                   state === 'exit' ? undefined : () => setDetailId(transaction.id)
                 }

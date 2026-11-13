@@ -3,7 +3,7 @@ import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import { Plus, Target } from 'lucide-react'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
 import { ConfirmDeleteDialog } from '#/features/shared/confirm-delete-dialog'
-import { ContributeProgressDialog } from '#/features/savings/contribute-progress-dialog'
+import { ContributeProgressModal } from '#/features/savings/contribute-progress-modal'
 import { GoalDetailSheet } from '#/features/savings/goal-detail-sheet'
 import { CategorySelect } from '#/features/shared/entity-selects'
 import { Button } from '#/components/ui/button'
@@ -17,6 +17,8 @@ import {
   CompletedGoalRow,
   SavingsGoalCard,
 } from '#/features/savings/savings-goal-card'
+import { DatePicker } from '#/features/shared/date-picker'
+import { amountInputMode, amountInputStep } from '#/lib/finance'
 import { motion } from '#/lib/motion'
 import type { SavingsGoalRow } from '#/lib/types'
 import { useSavingsList } from '#/lib/savings-list'
@@ -68,6 +70,7 @@ export function SavingsScreen() {
     deleteMutation,
     openCreate,
     openEdit,
+    handleSubmit,
   } = useSavingsForm({
     onClose: reset,
     editing,
@@ -77,6 +80,7 @@ export function SavingsScreen() {
     setComposerOpen,
     setEditing,
     setDeleting,
+    setSaveError,
     reset,
   })
 
@@ -96,21 +100,6 @@ export function SavingsScreen() {
       cancelled = true
     }
   }, [openNew])
-
-  function handleSubmit() {
-    const targetAmount = Number(form.targetAmount)
-    if (!form.name.trim()) {
-      setSaveError('Enter a goal name')
-      return
-    }
-    if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
-      setSaveError('Enter a target amount greater than 0')
-      return
-    }
-    setSaveError(null)
-    if (editing) updateMutation.mutate()
-    else createMutation.mutate()
-  }
 
   if (isLoading) {
     return <PageLoading label="Loading savings goals…" variant="savings" />
@@ -217,12 +206,7 @@ export function SavingsScreen() {
         title={editing ? 'Edit savings goal' : 'Add savings goal'}
         description="Set a target amount and optional deadline. Link an income category to get prompted when you record matching income."
         pending={createMutation.isPending || updateMutation.isPending}
-        error={
-          saveError ??
-          createMutation.error?.message ??
-          updateMutation.error?.message ??
-          null
-        }
+        error={saveError}
         onSubmit={handleSubmit}
       >
         <FieldGroup className="gap-4 py-2">
@@ -235,15 +219,15 @@ export function SavingsScreen() {
               placeholder="Emergency fund…"
             />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="goal-target">Target amount</FieldLabel>
               <Input
                 id="goal-target"
                 type="number"
-                inputMode="decimal"
+                inputMode={amountInputMode(currency)}
                 min="0.01"
-                step="0.01"
+                step={amountInputStep(currency, 'contribution')}
                 value={form.targetAmount}
                 onChange={(e) =>
                   setForm({ ...form, targetAmount: e.target.value })
@@ -256,9 +240,9 @@ export function SavingsScreen() {
               <Input
                 id="goal-current"
                 type="number"
-                inputMode="decimal"
+                inputMode={amountInputMode(currency)}
                 min="0"
-                step="0.01"
+                step={amountInputStep(currency, 'contribution')}
                 value={form.currentAmount}
                 onChange={(e) =>
                   setForm({ ...form, currentAmount: e.target.value })
@@ -269,11 +253,12 @@ export function SavingsScreen() {
           </div>
           <Field>
             <FieldLabel htmlFor="goal-date">Target date (optional)</FieldLabel>
-            <Input
+            <DatePicker
               id="goal-date"
-              type="date"
               value={form.targetDate}
-              onChange={(e) => setForm({ ...form, targetDate: e.target.value })}
+              allowClear
+              placeholder="No target date"
+              onChange={(targetDate) => setForm({ ...form, targetDate })}
             />
           </Field>
           <Field>
@@ -302,11 +287,11 @@ export function SavingsScreen() {
         title={`Delete “${deleting?.name ?? 'goal'}”?`}
         description="This savings goal will be removed. This cannot be undone."
         pending={deleteMutation.isPending}
-        error={deleteMutation.error?.message ?? null}
+        error={saveError}
         onConfirm={() => deleteMutation.mutate()}
       />
 
-      <ContributeProgressDialog
+      <ContributeProgressModal
         goal={contributing}
         currency={currency}
         onOpenChange={(open) => {

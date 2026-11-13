@@ -1,15 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Target } from 'lucide-react'
-import { Button } from '#/components/ui/button'
-import {
-  ResponsiveModal,
-  ResponsiveModalContent,
-  ResponsiveModalDescription,
-  ResponsiveModalFooter,
-  ResponsiveModalHeader,
-  ResponsiveModalTitle,
-} from '#/components/ui/responsive-modal'
+import { ComposerFormModal } from '#/features/shared/composer-form-modal'
 import { Field, FieldLabel } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import {
@@ -21,14 +12,22 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { listSavingsGoals, recordSavingsContribution } from '#/data/repository'
-import { money } from '#/lib/finance'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import { getErrorMessage } from '#/lib/errors'
+import {
+  amountInputMode,
+  amountInputStep,
+  money,
+  parsePositiveAmount,
+} from '#/lib/finance'
+import {
+  afterSavingsWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 import {
   defaultContributionAmount,
   exceedsRemaining,
   findRankedGoal,
-  parsePositiveAmount,
   rankOpenSavingsGoals,
 } from '#/lib/savings'
 import type { RankedSavingsGoal } from '#/lib/savings'
@@ -55,7 +54,7 @@ function amountForRanked(incomeAmount: number, ranked: RankedSavingsGoal) {
   return String(defaultContributionAmount(incomeAmount, ranked.remaining))
 }
 
-export function FundGoalDialog({
+export function FundGoalModal({
   offer,
   onOpenChange,
 }: {
@@ -140,10 +139,10 @@ export function FundGoalDialog({
           ),
       )
       onOpenChange(false)
-      await invalidateAfter(queryClient, ['savingsGoals'])
+      await invalidateAfter(queryClient, afterSavingsWrite)
     },
     onError: (err: Error) => {
-      setError(err.message)
+      setError(getErrorMessage(err, 'Could not add to goal'))
     },
   })
 
@@ -160,9 +159,11 @@ export function FundGoalDialog({
       setError('Choose a savings goal')
       return
     }
-    const value = parsePositiveAmount(amount)
-    if (value === null) {
-      setError('Enter an amount greater than 0')
+    let value: number
+    try {
+      value = parsePositiveAmount(amount)
+    } catch (err) {
+      setError(getErrorMessage(err, 'Enter an amount greater than 0'))
       return
     }
     if (exceedsRemaining(value, selected.remaining)) {
@@ -177,7 +178,7 @@ export function FundGoalDialog({
   }
 
   return (
-    <ResponsiveModal
+    <ComposerFormModal
       open={open}
       onOpenChange={(next) => {
         if (!next) {
@@ -187,93 +188,69 @@ export function FundGoalDialog({
         }
         onOpenChange(next)
       }}
+      title="Add income to a savings goal?"
+      description={
+        offer
+          ? `You just recorded ${money(offer.amount, offer.currency)}${
+              offer.description ? ` for “${offer.description}”` : ''
+            }. Put some of it toward a goal.`
+          : 'Put some of this income toward a goal.'
+      }
+      pending={fundMutation.isPending}
+      submitDisabled={!selected}
+      submitLabel="Add to goal"
+      pendingLabel="Adding…"
+      cancelLabel="Skip"
+      error={error}
+      onSubmit={submit}
     >
-      <ResponsiveModalContent className="sm:max-w-md" showCloseButton={false}>
-        <ResponsiveModalHeader>
-          <ResponsiveModalTitle className="flex items-center gap-2">
-            <Target className="size-4" aria-hidden />
-            Add income to a savings goal?
-          </ResponsiveModalTitle>
-          <ResponsiveModalDescription>
-            {offer
-              ? `You just recorded ${money(offer.amount, offer.currency)}${
-                  offer.description ? ` for “${offer.description}”` : ''
-                }. Put some of it toward a goal.`
-              : 'Put some of this income toward a goal.'}
-          </ResponsiveModalDescription>
-        </ResponsiveModalHeader>
-
-        <div className="grid gap-3 py-1">
-          <Field>
-            <FieldLabel htmlFor="fund-goal">Goal</FieldLabel>
-            <Select value={selected?.goal.id ?? ''} onValueChange={selectGoal}>
-              <SelectTrigger
-                id="fund-goal"
-                className="min-h-11 w-full md:min-h-9"
-              >
-                <SelectValue placeholder="Choose goal" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {ranked.map(({ goal, remaining, categoryMatch }) => (
-                    <SelectItem key={goal.id} value={goal.id}>
-                      {goal.name}
-                      {categoryMatch ? ' · matching category' : ''} ·{' '}
-                      {money(remaining, currency)} left
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="fund-amount">Amount</FieldLabel>
-            <Input
-              id="fund-amount"
-              type="number"
-              inputMode="decimal"
-              min="0.01"
-              step="0.01"
-              className="min-h-11 md:min-h-9"
-              value={amount}
-              onChange={(event) => {
-                setAmount(event.target.value)
-                setError(null)
-              }}
-            />
-          </Field>
-          {selected ? (
-            <p className="text-xs text-muted-foreground">
-              {money(selected.goal.currentAmount, currency)} of{' '}
-              {money(selected.goal.targetAmount, currency)} saved
-              {selected.goal.category ? ` · ${selected.goal.category}` : ''}.
-            </p>
-          ) : null}
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <ResponsiveModalFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={fundMutation.isPending}
-            onClick={() => onOpenChange(false)}
-          >
-            Skip
-          </Button>
-          <Button
-            type="button"
-            disabled={fundMutation.isPending || !selected}
-            onClick={submit}
-          >
-            {fundMutation.isPending ? 'Adding…' : 'Add to goal'}
-          </Button>
-        </ResponsiveModalFooter>
-      </ResponsiveModalContent>
-    </ResponsiveModal>
+      <div className="grid gap-3 py-1">
+        <Field>
+          <FieldLabel htmlFor="fund-goal">Goal</FieldLabel>
+          <Select value={selected?.goal.id ?? ''} onValueChange={selectGoal}>
+            <SelectTrigger
+              id="fund-goal"
+              className="min-h-11 w-full md:min-h-9"
+            >
+              <SelectValue placeholder="Choose goal" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {ranked.map(({ goal, remaining, categoryMatch }) => (
+                  <SelectItem key={goal.id} value={goal.id}>
+                    {goal.name}
+                    {categoryMatch ? ' · matching category' : ''} ·{' '}
+                    {money(remaining, currency)} left
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="fund-amount">Amount</FieldLabel>
+          <Input
+            id="fund-amount"
+            type="number"
+            inputMode={amountInputMode(currency)}
+            min="0.01"
+            step={amountInputStep(currency, 'contribution')}
+            className="min-h-11 md:min-h-9"
+            value={amount}
+            onChange={(event) => {
+              setAmount(event.target.value)
+              setError(null)
+            }}
+          />
+        </Field>
+        {selected ? (
+          <p className="text-xs text-muted-foreground">
+            {money(selected.goal.currentAmount, currency)} of{' '}
+            {money(selected.goal.targetAmount, currency)} saved
+            {selected.goal.category ? ` · ${selected.goal.category}` : ''}.
+          </p>
+        ) : null}
+      </div>
+    </ComposerFormModal>
   )
 }

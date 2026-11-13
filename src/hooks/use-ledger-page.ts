@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import type { FundGoalOffer } from '#/features/savings/fund-goal-dialog'
+import type { FundGoalOffer } from '#/features/savings/fund-goal-modal'
 import type {
   CategoryType,
   LedgerSearch,

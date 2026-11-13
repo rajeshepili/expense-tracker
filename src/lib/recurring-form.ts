@@ -8,8 +8,16 @@ import {
   setRecurringActive,
 } from '#/data/repository'
 import { useOptimisticMutation } from '#/hooks/use-optimistic-mutation'
-import { invalidateAfter } from '#/lib/query/invalidation'
-import { makeMutationErrorHandler } from '#/lib/errors'
+import {
+  afterRecurringWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
+import {
+  ValidationError,
+  getErrorMessage,
+  makeMutationErrorHandler,
+} from '#/lib/errors'
+import { parseNonNegativeAmount } from '#/lib/finance'
 import { rememberTransactionDefaults } from '#/lib/transaction-defaults'
 import { soleAccountId } from '#/lib/sole-account'
 
@@ -72,6 +80,28 @@ export function sortRecurring(
   })
 }
 
+/** Shared create/update validation — used by handleSubmit and mutationFn. */
+export function validateRecurringForm(form: RecurringFormState): {
+  name: string
+  amount: number
+  categoryId: string
+} {
+  const name = form.name.trim()
+  if (!name) {
+    throw new ValidationError('Enter a name and a valid amount')
+  }
+  let amount: number
+  try {
+    amount = parseNonNegativeAmount(form.amount)
+  } catch {
+    throw new ValidationError('Enter a name and a valid amount')
+  }
+  if (!form.categoryId) {
+    throw new ValidationError('Choose a category')
+  }
+  return { name, amount, categoryId: form.categoryId }
+}
+
 interface UseRecurringFormArgs {
   onClose: () => void
   editing: RecurringExpenseRow | null
@@ -101,30 +131,26 @@ export function useRecurringForm({
 
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const amount = Number(form.amount)
-      if (!form.name.trim() || !Number.isFinite(amount) || amount < 0) {
-        throw new Error('Enter a name and a valid amount')
-      }
-      if (!form.categoryId) throw new Error('Choose a category')
+      const { name, amount, categoryId } = validateRecurringForm(form)
       if (editing) {
         await updateRecurring(editing.id, {
-          name: form.name,
+          name,
           kind: form.kind,
           amount,
           cadence: form.cadence,
           nextDate: form.nextDate,
-          categoryId: form.categoryId,
+          categoryId,
           paymentMethodId: form.paymentMethodId || null,
           active: editing.active,
         })
       } else {
         await createRecurring({
-          name: form.name,
+          name,
           kind: form.kind,
           amount,
           cadence: form.cadence,
           nextDate: form.nextDate,
-          categoryId: form.categoryId,
+          categoryId,
           paymentMethodId: form.paymentMethodId || null,
           active: true,
         })
@@ -136,11 +162,7 @@ export function useRecurringForm({
         categoryId: form.categoryId,
         paymentMethodId: form.paymentMethodId,
       })
-      await invalidateAfter(queryClient, [
-        'recurring',
-        'categories',
-        'accounts',
-      ])
+      await invalidateAfter(queryClient, afterRecurringWrite)
       onClose()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save', {
@@ -171,11 +193,7 @@ export function useRecurringForm({
       await deleteRecurring(deleting.id)
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, [
-        'recurring',
-        'categories',
-        'accounts',
-      ])
+      await invalidateAfter(queryClient, afterRecurringWrite)
       setDeleting(null)
       onClose()
     },
@@ -199,37 +217,14 @@ export function useRecurringForm({
   }
 
   function handleSubmit() {
-    const amount = Number(form.amount)
-    if (!form.name.trim() || !Number.isFinite(amount) || amount < 0) {
-      setSaveError('Enter a name and a valid amount')
+    setSaveError(null)
+    try {
+      validateRecurringForm(form)
+    } catch (err) {
+      setSaveError(getErrorMessage(err, 'Could not save'))
       return
     }
-    if (!form.categoryId) {
-      setSaveError('Choose a category')
-      return
-    }
-    if (editing)
-      updateRecurring(editing.id, {
-        name: form.name,
-        kind: form.kind,
-        amount,
-        cadence: form.cadence,
-        nextDate: form.nextDate,
-        categoryId: form.categoryId,
-        paymentMethodId: form.paymentMethodId || null,
-        active: editing.active,
-      })
-    else
-      createRecurring({
-        name: form.name,
-        kind: form.kind,
-        amount,
-        cadence: form.cadence,
-        nextDate: form.nextDate,
-        categoryId: form.categoryId,
-        paymentMethodId: form.paymentMethodId || null,
-        active: true,
-      })
+    saveMutation.mutate()
   }
 
   function askDelete(item: RecurringExpenseRow) {

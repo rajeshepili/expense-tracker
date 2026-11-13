@@ -29,17 +29,25 @@ import {
   listAccountsWithBalances,
   updateAccount,
 } from '#/data/repository'
-import { makeMutationErrorHandler } from '#/lib/errors'
-import { money } from '#/lib/finance'
+import { getErrorMessage, makeMutationErrorHandler } from '#/lib/errors'
+import {
+  amountInputMode,
+  amountInputStep,
+  money,
+  parseNonNegativeAmount,
+} from '#/lib/finance'
 import { useComposer } from '#/hooks/use-composer'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import {
+  afterAccountWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 import type { AccountRow, AccountType } from '#/lib/types'
 import { toast } from 'sonner'
 import { emptyForm, formFromRow } from './account-form'
 import type { FormState } from './account-form'
 import { AccountDetailSheet } from './account-detail-sheet'
-import { AccountsList } from './accounts-list'
+import { AccountsList } from './accounts-lists'
 
 export function AccountsPanel() {
   const queryClient = useQueryClient()
@@ -73,10 +81,10 @@ export function AccountsPanel() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!form.name.trim()) throw new Error('Enter an account name')
-      const startingBalance = Number(form.startingBalance)
-      if (!Number.isFinite(startingBalance)) {
-        throw new Error('Starting balance must be a number')
-      }
+      const startingBalance = parseNonNegativeAmount(
+        form.startingBalance,
+        'Starting balance must be a number',
+      )
       if (editing) {
         await updateAccount(editing.id, {
           name: form.name,
@@ -92,7 +100,7 @@ export function AccountsPanel() {
       }
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['accounts', 'transactions'])
+      await invalidateAfter(queryClient, afterAccountWrite)
       reset()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save'),
@@ -104,7 +112,7 @@ export function AccountsPanel() {
       await deleteAccount(deleting.id)
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['accounts', 'transactions'])
+      await invalidateAfter(queryClient, afterAccountWrite)
       setDeleting(null)
     },
   })
@@ -115,7 +123,7 @@ export function AccountsPanel() {
       await closeAccount(closing.id)
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['accounts', 'transactions'])
+      await invalidateAfter(queryClient, afterAccountWrite)
       setClosing(null)
       toast.success('Account closed')
     },
@@ -126,11 +134,11 @@ export function AccountsPanel() {
       await updateAccount(row.id, { closed: false })
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['accounts', 'transactions'])
+      await invalidateAfter(queryClient, afterAccountWrite)
       toast.success('Account reopened')
     },
-    onError: (error: Error) => {
-      toast.error(error.message || 'Could not reopen account')
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Could not reopen account'))
     },
   })
 
@@ -237,8 +245,8 @@ export function AccountsPanel() {
                     id="account-starting-balance"
                     name="startingBalance"
                     type="number"
-                    inputMode="decimal"
-                    step="0.01"
+                    inputMode={amountInputMode(currency)}
+                    step={amountInputStep(currency, 'balance')}
                     className="min-h-11 md:min-h-9"
                     value={form.startingBalance}
                     onChange={(event) =>

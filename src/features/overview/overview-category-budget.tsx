@@ -11,7 +11,7 @@ import {
 } from '#/components/ui/card'
 import { Progress } from '#/components/ui/progress'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
-import { CategorySpendChart } from '#/features/overview/category-spend-chart'
+import { CategorySpendChart } from '#/features/overview/overview-category-spend-chart'
 import { EmptyState } from '#/components/layout/empty-state'
 import { money } from '#/lib/finance'
 import { writeCategoryView } from '#/lib/overview-helpers'

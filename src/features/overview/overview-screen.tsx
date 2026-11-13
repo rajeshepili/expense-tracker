@@ -1,15 +1,13 @@
 import { lazy, Suspense, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate, useRouter } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
-import { Button } from '#/components/ui/button'
 import { ConfirmDeleteDialog } from '#/features/shared/confirm-delete-dialog'
 import { MonthNav } from '#/components/layout/month-nav'
 import { PageHeader } from '#/components/layout/page-header'
 import { PageError } from '#/components/layout/page-query-state'
 import { PageShell } from '#/components/layout/page-shell'
-import { BackupReminder, LocalDataCallout } from '#/features/shared/local-data'
-import { SavingsSummary } from '#/features/overview/savings-summary'
+import { BackupReminder } from '#/features/shared/local-data'
+import { SavingsSummary } from '#/features/overview/overview-savings-summary'
 import {
   deleteTransaction,
   getOverview,
@@ -21,10 +19,13 @@ import { formatQueryError } from '#/lib/errors'
 import { currentYearMonth, formatYearMonth } from '#/lib/finance'
 import { readCategoryView } from '#/lib/overview-helpers'
 import type { CategoryView } from '#/lib/overview-helpers'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import {
+  afterTransactionWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { navigateAfterPrefetch } from '#/lib/navigate-after-prefetch'
 import { queryKeys } from '#/lib/query/keys'
-import { OverviewBodySkeleton } from '#/components/layout/page-skeletons'
+import { OverviewLoadingShell } from '#/features/overview/overview-loading-shell'
 import { OverviewMonthStats } from '#/features/overview/overview-month-stats'
 import { OverviewMonthOutlook } from '#/features/overview/overview-month-outlook'
 import { OverviewRecentTransactions } from '#/features/overview/overview-recent-transactions'
@@ -121,7 +122,7 @@ export function OverviewScreen() {
       await deleteTransaction(deleting.id)
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['transactions', 'accounts'])
+      await invalidateAfter(queryClient, afterTransactionWrite)
       setDeleting(null)
     },
   })
@@ -139,35 +140,12 @@ export function OverviewScreen() {
 
   if (overviewQuery.isPending) {
     return (
-      <PageShell
-        scroll="page"
-        aria-busy="true"
-        aria-live="polite"
-        aria-label="Loading overview…"
-      >
-        <span className="sr-only">Loading overview…</span>
-        <PageHeader
-          title="Overview"
-          description={
-            <nav aria-label="Month navigation">
-              <MonthNav
-                monthFilter={monthParam}
-                viewingMonth={yearMonth}
-                onGoMonth={goMonth}
-              />
-            </nav>
-          }
-          actions={
-            <div className="flex w-full gap-1.5 sm:w-auto sm:items-center">
-              <Button size="sm" className="flex-1 sm:flex-none" disabled>
-                <Plus data-icon="inline-start" />
-                Add
-              </Button>
-            </div>
-          }
-        />
-        <OverviewBodySkeleton />
-      </PageShell>
+      <OverviewLoadingShell
+        withHeader
+        monthFilter={monthParam}
+        viewingMonth={yearMonth}
+        onGoMonth={goMonth}
+      />
     )
   }
 
@@ -206,7 +184,6 @@ export function OverviewScreen() {
 
   return (
     <PageShell scroll="page">
-      <LocalDataCallout />
       <BackupReminder />
       <PageHeader
         title="Overview"

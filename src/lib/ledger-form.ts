@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { FundGoalOffer } from '#/features/savings/fund-goal-dialog'
+import type { FundGoalOffer } from '#/features/savings/fund-goal-modal'
 import type { LedgerTransaction, SavingsGoalRow } from '#/lib/types'
+import { afterTransactionWrite } from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 import {
   createTransaction,
@@ -12,8 +13,13 @@ import {
 } from '#/data/repository'
 import { useOptimisticMutation } from '#/hooks/use-optimistic-mutation'
 import { findPossibleDuplicate } from '#/lib/duplicate'
-import { formatIsoDate, defaultDateForMonth, todayIso } from '#/lib/finance'
-import { makeMutationErrorHandler } from '#/lib/errors'
+import {
+  formatIsoDate,
+  defaultDateForMonth,
+  parsePositiveAmount,
+  todayIso,
+} from '#/lib/finance'
+import { getErrorMessage, makeMutationErrorHandler } from '#/lib/errors'
 import { rememberTransactionDefaults } from '#/lib/transaction-defaults'
 import { shouldPromptFundGoal } from '#/lib/savings'
 import { soleAccountId } from '#/lib/sole-account'
@@ -23,11 +29,11 @@ import {
   formFromTransferLeg,
   transactionMeta,
   transferBadgeClass,
-} from '#/features/ledger/form-state'
+} from '#/features/ledger/ledger-form-state'
 import type {
   LedgerFormState,
   LedgerSaveVars,
-} from '#/features/ledger/form-state'
+} from '#/features/ledger/ledger-form-state'
 
 export type { LedgerFormState, LedgerSaveVars }
 export {
@@ -82,7 +88,7 @@ export function useLedgerForm({
   >({
     queryClient,
     queryKey: listQueryKey,
-    invalidateKeys: ['transactions', 'accounts'],
+    invalidateKeys: afterTransactionWrite,
     mutationFn: async (vars) => {
       const payload = {
         description: vars.description,
@@ -188,7 +194,7 @@ export function useLedgerForm({
   const deleteMutation = useOptimisticMutation<LedgerTransaction[], string>({
     queryClient,
     queryKey: listQueryKey,
-    invalidateKeys: ['transactions', 'accounts', 'transfers'],
+    invalidateKeys: [...afterTransactionWrite, 'transfers'],
     mutationFn: async (id) => {
       await deleteTransaction(id)
     },
@@ -213,7 +219,7 @@ export function useLedgerForm({
   >({
     queryClient,
     queryKey: listQueryKey,
-    invalidateKeys: ['transfers', 'transactions', 'accounts'],
+    invalidateKeys: [...afterTransactionWrite, 'transfers'],
     mutationFn: async (vars) => {
       if (vars.editingId) {
         await updateTransfer(vars.editingId, {
@@ -282,9 +288,13 @@ export function useLedgerForm({
   function submitForm() {
     const current = formRef.current
     const editingRow = editingRef.current
-    const amount = Number(current.amount)
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setSaveError('Enter a valid amount greater than 0')
+    let amount: number
+    try {
+      amount = parsePositiveAmount(current.amount)
+    } catch (err) {
+      setSaveError(
+        getErrorMessage(err, 'Enter a valid amount greater than 0'),
+      )
       return
     }
 

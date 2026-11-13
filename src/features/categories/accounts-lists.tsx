@@ -119,7 +119,7 @@ export function AccountsList({
         <TableRow
           key={account.id}
           className={cn(
-            'cursor-pointer pressable-row [@media(hover:hover)]:hover:bg-muted/40',
+            'pressable-row [@media(hover:hover)]:hover:bg-muted/40',
             account.closed && 'opacity-70',
           )}
           onClick={() => onOpenDetail(account)}

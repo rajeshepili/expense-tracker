@@ -11,7 +11,7 @@ import {
 } from '#/components/ui/card'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
 import { ConfirmDeleteDialog } from '#/features/shared/confirm-delete-dialog'
-import { FundGoalDialog } from '#/features/savings/fund-goal-dialog'
+import { FundGoalModal } from '#/features/savings/fund-goal-modal'
 import { EmptyState } from '#/components/layout/empty-state'
 import { MonthNav } from '#/components/layout/month-nav'
 import { PageHeader } from '#/components/layout/page-header'
@@ -278,6 +278,7 @@ export function LedgerScreen() {
               setType={setType}
               categories={filteredCategories}
               methods={methods}
+              currency={currency}
               descriptionRef={descriptionRef}
             />
           </ComposerFormModal>
@@ -355,7 +356,7 @@ export function LedgerScreen() {
         }}
       />
 
-      <FundGoalDialog
+      <FundGoalModal
         offer={fundOffer}
         onOpenChange={(open) => {
           if (!open) setFundOffer(null)
