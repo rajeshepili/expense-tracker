@@ -2,12 +2,9 @@ import { count, eq } from 'drizzle-orm'
 import { getDb } from '#/db/index'
 import { accounts, categories, settings } from '#/db/schema'
 import { COMMON_EXPENSE_CATEGORIES } from '#/data/category-presets'
-import { expenseCategories } from '#/data/sample-ledger'
 import type { AccountType } from '#/lib/types'
 
 export { COMMON_EXPENSE_CATEGORIES }
-
-const PRESET_EXPENSE = new Set<string>(expenseCategories)
 
 export type OnboardingInput = {
   budget: number
@@ -17,8 +14,10 @@ export type OnboardingInput = {
     type: AccountType
     startingBalance: number
   }
-  /** Subset of expenseCategories; may be empty (Income still seeded). */
+  /** Expense category names (presets and customs); may be empty. */
   expenseCategoryNames: string[]
+  /** Extra income category names beyond the default `Income` row. */
+  incomeCategoryNames?: string[]
 }
 
 export async function ensureSettingsRow() {
@@ -62,31 +61,44 @@ export async function needsOnboarding() {
   return true
 }
 
-function normalizeExpenseNames(names: string[]): string[] {
+/** Trim, drop empties, case-sensitive dedupe — matches createCategory. */
+export function normalizeCategoryNames(names: string[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const raw of names) {
     const name = raw.trim()
-    if (!name || !PRESET_EXPENSE.has(name) || seen.has(name)) continue
+    if (!name || seen.has(name)) continue
     seen.add(name)
     out.push(name)
   }
   return out
 }
 
-async function insertSelectedCategories(expenseNames: string[]) {
+async function insertSelectedCategories(
+  expenseNames: string[],
+  incomeNames: string[] = [],
+) {
   const db = await getDb()
+  const expenses = normalizeCategoryNames(expenseNames).map((name) => ({
+    id: crypto.randomUUID(),
+    name,
+    type: 'expense' as const,
+  }))
+  const incomeCustoms = normalizeCategoryNames(incomeNames).filter(
+    (name) => name !== 'Income',
+  )
   const categoryRows = [
-    ...normalizeExpenseNames(expenseNames).map((name) => ({
-      id: crypto.randomUUID(),
-      name,
-      type: 'expense' as const,
-    })),
+    ...expenses,
     {
       id: crypto.randomUUID(),
       name: 'Income',
       type: 'income' as const,
     },
+    ...incomeCustoms.map((name) => ({
+      id: crypto.randomUUID(),
+      name,
+      type: 'income' as const,
+    })),
   ]
   await db.insert(categories).values(categoryRows)
   return categoryRows
@@ -112,7 +124,10 @@ export async function completeOnboarding(input: OnboardingInput) {
     throw new Error('Enter a valid starting balance (0 or more)')
   }
 
-  await insertSelectedCategories(input.expenseCategoryNames ?? [])
+  await insertSelectedCategories(
+    input.expenseCategoryNames ?? [],
+    input.incomeCategoryNames ?? [],
+  )
   await db.insert(accounts).values({
     id: crypto.randomUUID(),
     name,

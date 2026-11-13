@@ -1,5 +1,10 @@
 import { and, count, eq } from 'drizzle-orm'
 import { categories, recurringExpenses, transactions } from '#/db/schema'
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '#/lib/errors'
 import type { CategoryRow, CategoryType } from '#/lib/types'
 import { withDb } from '#/data/repo/db'
 
@@ -50,7 +55,7 @@ export async function createCategory(input: {
 }) {
   return withDb(async (db) => {
     const name = input.name.trim()
-    if (!name) throw new Error('Enter a category name')
+    if (!name) throw new ValidationError('Enter a category name')
 
     const existing = await db
       .select({ id: categories.id })
@@ -58,7 +63,7 @@ export async function createCategory(input: {
       .where(and(eq(categories.name, name), eq(categories.type, input.type)))
       .limit(1)
     if (existing[0]) {
-      throw new Error(`“${name}” already exists for ${input.type}`)
+      throw new ConflictError(`“${name}” already exists for ${input.type}`)
     }
 
     const [row] = await db
@@ -75,7 +80,7 @@ export async function updateCategory(
 ) {
   return withDb(async (db) => {
     const name = input.name.trim()
-    if (!name) throw new Error('Enter a category name')
+    if (!name) throw new ValidationError('Enter a category name')
 
     const duplicate = await db
       .select({ id: categories.id })
@@ -83,7 +88,7 @@ export async function updateCategory(
       .where(and(eq(categories.name, name), eq(categories.type, input.type)))
       .limit(1)
     if (duplicate[0] && duplicate[0].id !== id) {
-      throw new Error(`“${name}” already exists for ${input.type}`)
+      throw new ConflictError(`“${name}” already exists for ${input.type}`)
     }
 
     await db
@@ -104,7 +109,7 @@ export async function deleteCategory(
       .from(categories)
       .where(eq(categories.id, id))
       .limit(1)
-    if (!category) throw new Error('Category not found')
+    if (!category) throw new NotFoundError('Category')
 
     const [{ value: transactionCount }] = await db
       .select({ value: count() })
@@ -119,12 +124,14 @@ export async function deleteCategory(
     if (usedBy > 0) {
       const replacementId = options?.replacementCategoryId
       if (!replacementId) {
-        throw new Error(
+        throw new ValidationError(
           'Choose another category to move existing transactions and recurring items into.',
         )
       }
       if (replacementId === id) {
-        throw new Error('Choose a different category as the replacement.')
+        throw new ValidationError(
+          'Choose a different category as the replacement.',
+        )
       }
 
       const [replacement] = await db
@@ -132,9 +139,9 @@ export async function deleteCategory(
         .from(categories)
         .where(eq(categories.id, replacementId))
         .limit(1)
-      if (!replacement) throw new Error('Replacement category not found')
+      if (!replacement) throw new NotFoundError('Replacement category')
       if (replacement.type !== category.type) {
-        throw new Error(
+        throw new ValidationError(
           `Replacement must also be an ${category.type} category.`,
         )
       }

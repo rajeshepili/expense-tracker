@@ -1,15 +1,32 @@
+import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { expenseCategories } from '#/data/sample-ledger'
+import { CategoryComposerFields } from '#/features/categories/category-composer-fields'
+import {
+  emptyForm,
+  type CategoryFormState,
+} from '#/features/categories/category-form'
+import { ComposerFormModal } from '#/features/shared/composer-form-modal'
+import type { CategoryType } from '#/lib/types'
 import { cn } from 'cn'
+
+export type CustomOnboardingCategory = {
+  name: string
+  type: CategoryType
+}
 
 type CategoriesStepProps = {
   headingId: string
   selectedExpenses: string[]
+  customCategories: CustomOnboardingCategory[]
   mutationPending: boolean
   mutationError: string | null
   onToggleExpense: (name: string) => void
   onSelectCommon: () => void
   onClear: () => void
+  onAddCustom: (category: CustomOnboardingCategory) => string | null
+  onRemoveCustom: (category: CustomOnboardingCategory) => void
   onFinish: () => void
   onBack: () => void
 }
@@ -17,14 +34,44 @@ type CategoriesStepProps = {
 export function CategoriesStep({
   headingId,
   selectedExpenses,
+  customCategories,
   mutationPending,
   mutationError,
   onToggleExpense,
   onSelectCommon,
   onClear,
+  onAddCustom,
+  onRemoveCustom,
   onFinish,
   onBack,
 }: CategoriesStepProps) {
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [form, setForm] = useState<CategoryFormState>(emptyForm)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const hasSelection =
+    selectedExpenses.length > 0 || customCategories.length > 0
+
+  function openCreate() {
+    setForm(emptyForm())
+    setFormError(null)
+    setComposerOpen(true)
+  }
+
+  function submitCustom() {
+    const error = onAddCustom({
+      name: form.name.trim(),
+      type: form.type,
+    })
+    if (error) {
+      setFormError(error)
+      return
+    }
+    setComposerOpen(false)
+    setForm(emptyForm())
+    setFormError(null)
+  }
+
   return (
     <>
       <div className="space-y-2">
@@ -35,8 +82,8 @@ export function CategoriesStep({
           Categories
         </h1>
         <p className="text-pretty text-sm text-muted-foreground">
-          Pick expense tags to start with. Income is always included. You can
-          add more anytime — including income types like Salary or Freelance.
+          Pick expense tags to start with. Income is always included — add your
+          own expense or income categories below.
         </p>
       </div>
 
@@ -50,7 +97,40 @@ export function CategoriesStep({
         >
           Select common
         </Button>
-        {selectedExpenses.length > 0 ? (
+        <ComposerFormModal
+          open={composerOpen}
+          onOpenChange={(open) => {
+            setComposerOpen(open)
+            if (!open) {
+              setForm(emptyForm())
+              setFormError(null)
+            }
+          }}
+          trigger={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="pressable"
+              onClick={openCreate}
+            >
+              <Plus data-icon="inline-start" />
+              Add category
+            </Button>
+          }
+          title="Add category"
+          description="Available as soon as setup finishes."
+          submitLabel="Add"
+          error={formError}
+          onSubmit={submitCustom}
+        >
+          <CategoryComposerFields
+            form={form}
+            onChange={setForm}
+            idPrefix="onboarding-category"
+          />
+        </ComposerFormModal>
+        {hasSelection ? (
           <Button
             type="button"
             variant="ghost"
@@ -90,13 +170,43 @@ export function CategoriesStep({
         })}
       </div>
 
+      {customCategories.length > 0 ? (
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            Your categories
+          </p>
+          <div className="flex flex-wrap gap-2" role="list">
+            {customCategories.map((category) => (
+              <div
+                key={`${category.type}:${category.name}`}
+                role="listitem"
+                className="flex min-h-11 items-center gap-1.5 rounded-lg border border-ring/40 bg-secondary/60 px-2.5 py-1.5 text-sm"
+              >
+                <span className="font-medium">{category.name}</span>
+                <span className="text-xs capitalize text-muted-foreground">
+                  {category.type}
+                </span>
+                <button
+                  type="button"
+                  className="ml-0.5 cursor-pointer rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label={`Remove ${category.name}`}
+                  onClick={() => onRemoveCustom(category)}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {mutationError ? (
         <p className="text-sm text-destructive" role="alert">
           {mutationError}
         </p>
       ) : null}
 
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <Button
           size="lg"
           className="pressable min-h-11 w-full"

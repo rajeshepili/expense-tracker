@@ -24,7 +24,7 @@ export function OnboardingPaintShell() {
             No account or cloud sync. Data stays in this browser.
           </p>
         </div>
-        <div className="mt-auto flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <span className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground opacity-80">
             Continue
           </span>

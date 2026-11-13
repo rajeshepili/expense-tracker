@@ -123,6 +123,7 @@ export function CategoryLists({
             data-flip-key={category.id}
             data-flip-enter={state === 'enter' ? '' : undefined}
             data-flip-exit={state === 'exit' ? '' : undefined}
+            className="cursor-default [@media(hover:hover)]:hover:bg-transparent"
             style={
               state === 'enter'
                 ? {

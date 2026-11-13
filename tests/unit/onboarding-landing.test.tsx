@@ -4,10 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OnboardingScreen } from '#/app/onboarding'
 import { APP_NAME } from '#/lib/brand'
-import { completeOnboarding } from '#/data/repository'
+import { completeOnboarding } from '#/data/repo/settings'
 
-vi.mock('#/data/repository', () => ({
+vi.mock('#/data/repo/settings', () => ({
   completeOnboarding: vi.fn().mockResolvedValue({ alreadyDone: false }),
+  loadSampleData: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('#/data/backup', () => ({
@@ -15,6 +16,15 @@ vi.mock('#/data/backup', () => ({
 }))
 
 vi.mock('#/lib/query/invalidation', () => ({
+  afterOnboarding: [
+    'settings',
+    'transactions',
+    'recurring',
+    'categories',
+    'accounts',
+    'savingsGoals',
+    'overview',
+  ],
   invalidateAfter: vi.fn().mockResolvedValue(undefined),
 }))
 
@@ -32,6 +42,11 @@ vi.mock('#/app/mode-toggle', () => ({
 
 vi.mock('#/features/shared/local-data', () => ({
   LocalDataCallout: () => <div>Local data note</div>,
+}))
+
+vi.mock('#/hooks/use-media-query', () => ({
+  useIsMobile: () => false,
+  useMediaQuery: () => false,
 }))
 
 vi.mock('@tanstack/react-router', async () => {
@@ -127,6 +142,7 @@ describe('onboarding wizard', () => {
           startingBalance: 100,
         },
         expenseCategoryNames: ['Food', 'Housing', 'Transport', 'Other'],
+        incomeCategoryNames: [],
       })
       expect(onComplete).toHaveBeenCalled()
     })
@@ -144,6 +160,44 @@ describe('onboarding wizard', () => {
       expect(completeOnboarding).toHaveBeenCalledWith(
         expect.objectContaining({
           expenseCategoryNames: [],
+          incomeCategoryNames: [],
+        }),
+      )
+      expect(onComplete).toHaveBeenCalled()
+    })
+  })
+
+  it('adds custom expense and income categories before finish', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const { onComplete } = renderWizard()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByRole('heading', { name: 'Categories' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
+    fireEvent.change(screen.getByLabelText(/^Name$/i), {
+      target: { value: 'Pets' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(screen.getByText('Pets')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
+    fireEvent.change(screen.getByLabelText(/^Name$/i), {
+      target: { value: 'Salary' },
+    })
+    fireEvent.click(screen.getByLabelText(/^Type$/i))
+    fireEvent.click(await screen.findByRole('option', { name: 'Income' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('Salary')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+
+    await waitFor(() => {
+      expect(completeOnboarding).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expenseCategoryNames: ['Pets'],
+          incomeCategoryNames: ['Salary'],
         }),
       )
       expect(onComplete).toHaveBeenCalled()

@@ -10,8 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { Input } from '#/components/ui/input'
-import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
+import { Field, FieldLabel } from '#/components/ui/field'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
 import {
   Select,
@@ -22,6 +21,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
+import { CategoryComposerFields } from '#/features/categories/category-composer-fields'
 import { PageHeader } from '#/components/layout/page-header'
 import { PageError, PageLoading } from '#/components/layout/page-query-state'
 import { PageShell } from '#/components/layout/page-shell'
@@ -33,25 +33,16 @@ import {
   listCategoriesWithUsage,
   updateCategory,
 } from '#/data/repository'
-import { formatQueryError } from '#/lib/errors'
+import { formatQueryError, makeMutationErrorHandler } from '#/lib/errors'
 import { useComposer } from '#/hooks/use-composer'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import {
+  afterCategoryWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 import type { CategoryRow, CategoryType } from '#/lib/types'
-
-type FormState = {
-  name: string
-  type: CategoryType
-}
-
-const emptyForm = (): FormState => ({
-  name: '',
-  type: 'expense',
-})
-
-function formFromRow(row: CategoryRow): FormState {
-  return { name: row.name, type: row.type }
-}
+import { emptyForm, formFromRow } from './category-form'
+import type { CategoryFormState } from './category-form'
 
 export function CategoriesScreen() {
   const queryClient = useQueryClient()
@@ -62,12 +53,14 @@ export function CategoriesScreen() {
     editing,
     form,
     composerOpen,
+    saveError,
     setForm,
+    setSaveError,
     openCreate,
     openEdit,
     reset,
     bindOpenChange,
-  } = useComposer<FormState, CategoryRow>({ emptyForm, formFromRow })
+  } = useComposer<CategoryFormState, CategoryRow>({ emptyForm, formFromRow })
 
   const categoriesQuery = useQuery({
     queryKey: queryKeys.categoriesUsage,
@@ -84,14 +77,13 @@ export function CategoriesScreen() {
       }
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, [
-        'categories',
-        'transactions',
-        'recurring',
-      ])
+      await invalidateAfter(queryClient, afterCategoryWrite)
       reset()
     },
+    onError: makeMutationErrorHandler(setSaveError, 'Could not save category'),
   })
+
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -103,14 +95,12 @@ export function CategoriesScreen() {
       )
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, [
-        'categories',
-        'transactions',
-        'recurring',
-      ])
+      await invalidateAfter(queryClient, afterCategoryWrite)
       setDeleting(null)
       setReplacementId('')
+      setDeleteError(null)
     },
+    onError: makeMutationErrorHandler(setDeleteError, 'Could not delete'),
   })
 
   const rows = useMemo(() => {
@@ -177,50 +167,13 @@ export function CategoriesScreen() {
             title={editing ? 'Edit category' : 'Add category'}
             description="Used in Ledger and Recurring."
             pending={saveMutation.isPending}
-            error={saveMutation.error?.message}
-            onSubmit={() => saveMutation.mutate()}
+            error={saveError}
+            onSubmit={() => {
+              setSaveError(null)
+              saveMutation.mutate()
+            }}
           >
-            <FieldGroup className="gap-4 py-2">
-              <Field>
-                <FieldLabel htmlFor="category-name">Name</FieldLabel>
-                <Input
-                  id="category-name"
-                  name="name"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="Subscriptions…"
-                  value={form.name}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      name: event.target.value,
-                    }))
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="category-type">Type</FieldLabel>
-                <Select
-                  value={form.type}
-                  onValueChange={(value) =>
-                    setForm((current) => ({
-                      ...current,
-                      type: value as CategoryType,
-                    }))
-                  }
-                >
-                  <SelectTrigger id="category-type" className="w-full">
-                    <SelectValue placeholder="Type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectItem value="expense">Expense</SelectItem>
-                      <SelectItem value="income">Income</SelectItem>
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
+            <CategoryComposerFields form={form} onChange={setForm} />
           </ComposerFormModal>
         }
       />
@@ -292,7 +245,7 @@ export function CategoriesScreen() {
         confirmDisabled={
           deletingInUse && (!replacementId || replacementOptions.length === 0)
         }
-        error={deleteMutation.error?.message ?? null}
+        error={deleteError}
         onConfirm={() => deleteMutation.mutate()}
       >
         {deletingInUse ? (

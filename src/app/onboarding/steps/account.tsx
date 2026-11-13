@@ -1,6 +1,7 @@
 import { Button } from '#/components/ui/button'
 import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
+import { amountInputMode, amountInputStep } from '#/lib/finance'
 import type { AccountType } from '#/lib/types'
 import { cn } from 'cn'
 
@@ -105,9 +106,9 @@ export function AccountStep({
             id="onboarding-starting-balance"
             name="startingBalance"
             type="number"
-            inputMode="decimal"
+            inputMode={amountInputMode(currency)}
             min="0"
-            step="0.01"
+            step={amountInputStep(currency, 'balance')}
             autoComplete="off"
             className="min-h-11"
             value={startingBalance}
@@ -116,7 +117,7 @@ export function AccountStep({
         </Field>
       </FieldGroup>
 
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <Button
           size="lg"
           className="pressable min-h-11 w-full"

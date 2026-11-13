@@ -41,7 +41,7 @@ export function WelcomeStep({
         </p>
         <LocalDataCallout />
       </div>
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <Button
           size="lg"
           className="pressable min-h-11 w-full"

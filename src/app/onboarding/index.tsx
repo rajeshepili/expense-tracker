@@ -4,13 +4,19 @@ import { ModeToggle } from '#/app/mode-toggle'
 import { COMMON_EXPENSE_CATEGORIES } from '#/data/category-presets'
 import { APP_NAME } from '#/lib/brand'
 import { getErrorMessage } from '#/lib/errors'
-import { money } from '#/lib/finance'
+import {
+  parseDisplayCurrency,
+  parseNonNegativeAmount,
+} from '#/lib/finance'
 import { animateWizardStep } from '#/lib/motion'
-import type { AccountType } from '#/lib/types'
+import type { AccountType, CategoryType } from '#/lib/types'
 import { clearFromMktParam, fromMarketingHandoff, stepMeta } from './shared'
 import type { WizardStep } from './shared'
 import { AccountStep } from './steps/account'
-import { CategoriesStep } from './steps/categories'
+import {
+  CategoriesStep,
+  type CustomOnboardingCategory,
+} from './steps/categories'
 import { MoneyStep } from './steps/money'
 import { WelcomeStep } from './steps/welcome'
 
@@ -37,6 +43,9 @@ export function OnboardingScreen({
   const [accountType, setAccountType] = useState<AccountType>('asset')
   const [startingBalance, setStartingBalance] = useState('0')
   const [selectedExpenses, setSelectedExpenses] = useState<string[]>([])
+  const [customCategories, setCustomCategories] = useState<
+    CustomOnboardingCategory[]
+  >([])
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restorePending, setRestorePending] = useState(false)
   const [sampleError, setSampleError] = useState<string | null>(null)
@@ -62,16 +71,10 @@ export function OnboardingScreen({
       return loadSampleData({ budget: 2500, currency: 'USD' })
     },
     onSuccess: async () => {
-      const { invalidateAfter } = await import('#/lib/query/invalidation')
-      await invalidateAfter(queryClient, [
-        'settings',
-        'transactions',
-        'recurring',
-        'categories',
-        'accounts',
-        'savingsGoals',
-        'overview',
-      ])
+      const { afterOnboarding, invalidateAfter } = await import(
+        '#/lib/query/invalidation'
+      )
+      await invalidateAfter(queryClient, afterOnboarding)
       onComplete()
     },
     onError: (err) => {
@@ -81,27 +84,29 @@ export function OnboardingScreen({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const amount = Number(budget)
-      if (!Number.isFinite(amount) || amount < 0) {
-        throw new Error('Enter a valid monthly budget (0 or more)')
-      }
-      const code = currency.trim().toUpperCase()
-      if (!/^[A-Z]{3}$/.test(code)) {
-        throw new Error('Choose a valid currency')
-      }
-      try {
-        money(0, code)
-      } catch {
-        throw new Error('Choose a valid currency')
-      }
-      const balance = Number(startingBalance)
-      if (!Number.isFinite(balance) || balance < 0) {
-        throw new Error('Enter a valid starting balance (0 or more)')
-      }
+      const amount = parseNonNegativeAmount(
+        budget,
+        'Enter a valid monthly budget (0 or more)',
+      )
+      const code = parseDisplayCurrency(currency)
+      const balance = parseNonNegativeAmount(
+        startingBalance,
+        'Enter a valid starting balance (0 or more)',
+      )
       const name = accountName.trim()
       if (!name) throw new Error('Enter an account name')
 
       const { completeOnboarding } = await import('#/data/repo/settings')
+      const customExpenses = customCategories
+        .filter((c) => c.type === 'expense')
+        .map((c) => c.name)
+      const customIncomes = customCategories
+        .filter((c) => c.type === 'income')
+        .map((c) => c.name)
+      const expenseNames = [
+        ...new Set([...selectedExpenses, ...customExpenses]),
+      ]
+
       await completeOnboarding({
         budget: amount,
         currency: code,
@@ -110,18 +115,15 @@ export function OnboardingScreen({
           type: accountType,
           startingBalance: balance,
         },
-        expenseCategoryNames: selectedExpenses,
+        expenseCategoryNames: expenseNames,
+        incomeCategoryNames: customIncomes,
       })
     },
     onSuccess: async () => {
-      const { invalidateAfter } = await import('#/lib/query/invalidation')
-      await invalidateAfter(queryClient, [
-        'settings',
-        'transactions',
-        'recurring',
-        'categories',
-        'accounts',
-      ])
+      const { afterOnboarding, invalidateAfter } = await import(
+        '#/lib/query/invalidation'
+      )
+      await invalidateAfter(queryClient, afterOnboarding)
       onComplete()
     },
   })
@@ -141,6 +143,43 @@ export function OnboardingScreen({
 
   function selectCommon() {
     setSelectedExpenses([...COMMON_EXPENSE_CATEGORIES])
+  }
+
+  function addCustomCategory(category: {
+    name: string
+    type: CategoryType
+  }): string | null {
+    const name = category.name.trim()
+    if (!name) return 'Enter a category name'
+    if (category.type === 'expense') {
+      if (selectedExpenses.includes(name)) {
+        return `“${name}” is already selected`
+      }
+      if (
+        customCategories.some((c) => c.type === 'expense' && c.name === name)
+      ) {
+        return `“${name}” already exists for expense`
+      }
+    } else {
+      if (name === 'Income') {
+        return 'Income is always included'
+      }
+      if (
+        customCategories.some((c) => c.type === 'income' && c.name === name)
+      ) {
+        return `“${name}” already exists for income`
+      }
+    }
+    setCustomCategories((current) => [...current, { name, type: category.type }])
+    return null
+  }
+
+  function removeCustomCategory(category: CustomOnboardingCategory) {
+    setCustomCategories((current) =>
+      current.filter(
+        (c) => !(c.name === category.name && c.type === category.type),
+      ),
+    )
   }
 
   async function onRestoreFile(file: File | undefined) {
@@ -229,11 +268,21 @@ export function OnboardingScreen({
           <CategoriesStep
             headingId={headingId}
             selectedExpenses={selectedExpenses}
+            customCategories={customCategories}
             mutationPending={mutation.isPending || !storageReady}
-            mutationError={mutation.isError ? mutation.error.message : null}
+            mutationError={
+              mutation.isError
+                ? getErrorMessage(mutation.error, 'Could not finish setup')
+                : null
+            }
             onToggleExpense={toggleExpense}
             onSelectCommon={selectCommon}
-            onClear={() => setSelectedExpenses([])}
+            onClear={() => {
+              setSelectedExpenses([])
+              setCustomCategories([])
+            }}
+            onAddCustom={addCustomCategory}
+            onRemoveCustom={removeCustomCategory}
             onFinish={() => {
               if (!storageReady) return
               mutation.mutate()
