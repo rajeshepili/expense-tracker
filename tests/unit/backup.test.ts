@@ -5,8 +5,6 @@ import {
   formatLastExportLabel,
   getLastExportAt,
   hideBackupReminderForever,
-  hideLocalDataCalloutForever,
-  isLocalDataCalloutHidden,
   markBackupExported,
   shouldShowBackupReminder,
 } from '#/lib/backup'
@@ -55,9 +53,4 @@ describe('backup prefs', () => {
     )
   })
 
-  it('tracks the local-data callout opt-out', () => {
-    expect(isLocalDataCalloutHidden()).toBe(false)
-    hideLocalDataCalloutForever()
-    expect(isLocalDataCalloutHidden()).toBe(true)
-  })
 })

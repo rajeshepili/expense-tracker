@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Spinner } from '#/components/ui/spinner'
@@ -76,16 +77,17 @@ export function MonthNav({
         </Button>
       ) : null}
       <Button
-        type="button"
+        asChild
         variant="ghost"
         size="sm"
         className="min-h-11 touch-manipulation px-3 md:min-h-8 md:px-2.5 md:text-xs"
-        onClick={() => {
-          const year = activeMonth.slice(0, 4)
-          window.location.assign(`/year?year=${year}`)
-        }}
       >
-        Year {String(activeMonth.slice(0, 4))}
+        <Link
+          to="/year"
+          search={{ year: activeMonth.slice(0, 4) }}
+        >
+          Year {activeMonth.slice(0, 4)}
+        </Link>
       </Button>
     </span>
   )

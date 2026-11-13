@@ -6,9 +6,59 @@ alwaysApply: false
 
 # UI conventions
 
-## Layout
+## Naming glossary (file + component)
+
+| Term | Means | File pattern | Examples |
+| --- | --- | --- | --- |
+| **Screen** | Route-level page body | `features/<domain>/<domain>-screen.tsx` | `ledger-screen`, `savings-screen` |
+| **Panel** | In-page section / tab body | `*-panel.tsx` | `accounts-panel`, `overview-accounts-panel` |
+| **Lists** | Primary list region(s) inside a screen | `*-lists.tsx` (plural) | `ledger-lists`, `category-lists`, `accounts-lists` |
+| **Modal** | Composer / multi-field overlay (`ComposerFormModal`) | `*-modal.tsx` | `budget-modal`, `fund-goal-modal` |
+| **Detail sheet** | Read/inspect entity overlay (`DetailSheet`) | `*-detail-sheet.tsx` | `transaction-detail-sheet`, `goal-detail-sheet` |
+| **Dialog** | Narrow confirm / alert-dialog family | `*-dialog.tsx` | `confirm-delete-dialog` |
+| **Form module** | Pure form state helpers | `*-form.ts` or `*-form-state.ts` | `account-form`, `category-form`, `ledger-form-state` |
+| **Form hook** | Mutations + composer wiring | `lib/<domain>-form.ts` exporting `useXForm` | `savings-form`, `recurring-form` |
+| **List hook** | Query aggregation for a screen | `lib/<domain>-list.ts` | `savings-list`, `ledger-list` |
+
+- Feature files under `overview/` use the `overview-` prefix
+- Product copy may say “Bills”; code domain id stays `recurring`
+
+## Overlay primitives
+
+- Composer / multi-field → `ComposerFormModal` + `*-modal.tsx`
+- Detail / inspect → `DetailSheet` + `*-detail-sheet.tsx`
+- Destructive → `ConfirmDeleteDialog` (alert-dialog family)
+- Sticky footer; skip autofocus on mobile drawers
+
+## Forms
+
+- Every composer feature owns a form module (`emptyForm` / `formFromRow` / validate)
+- `handleSubmit` and `mutationFn` must share one validate path (no disagreeing messages)
+- Clear `saveError` on open / submit start; prefer `makeMutationErrorHandler`
+
+## Page chrome
 
 - Page chrome lives in `src/components/layout/` (`PageShell`, `PageHeader`, `MonthNav`, empty/loading)
+- Data screens use `PageLoading` / `PageError` (variants: `default`, `ledger`, `recurring`, `categories`, `savings`, `overview`)
+- Overview: route Suspense → `PageLoading variant="overview"`; screen pending → `OverviewLoadingShell` with header stub
+- Cold-start paint shell (gate/onboarding) is the documented exception — not Overview
+- List hooks aggregate loading/error via `combineQueryStatus` (`isPending`, not `isFetching`)
+
+## Error UX matrix
+
+| Situation | Surface | Helper |
+| --- | --- | --- |
+| Screen-level query failure | `PageError` + Retry | `formatQueryError` / `combineQueryStatus` |
+| Composer / modal field submit | Inline `text-destructive` / `role="alert"` near actions | `getErrorMessage` / `makeMutationErrorHandler` |
+| Background / fire-and-forget | `toast.error` / `toast.success` | `getErrorMessage` |
+| Gate boot failure | Full-page alert in `AppGate` | existing copy (no sonner) |
+| Onboarding sample/restore | Inline on welcome/money steps | `getErrorMessage` with specific fallbacks |
+
+- Do not toast *and* inline-alert the same mutation failure (backup modal may toast + inline for the same string — keep one primary message via `getErrorMessage`)
+- Never render `mutation.error.message` raw
+
+## Layout
+
 - Page shell: `max-w-6xl`, `gap-6`, `p-6 md:p-8`
 - Use `PageHeader` for title, description, and primary actions
 - Prefer dense tables/cards; icons only where they speed scanning
@@ -19,9 +69,14 @@ alwaysApply: false
 
 - App shell (nav, theme, gate, onboarding): `src/app/`
 - Add shadcn pieces with: `pnpm dlx shadcn@latest add <component>` → `src/components/ui/`
-- Composers: `ResponsiveModal` / `ComposerFormModal` (drawer sticky footer; skip autofocus on mobile)
-- Destructive deletes: `ConfirmDeleteDialog` (alert-dialog)
 - Loading / empty / error states on every data screen
+- Cursor affordances:
+  - Clickable chrome (buttons, switches, tabs, select triggers, clickable rows/cards, toggle labels) → `cursor-pointer`
+  - Menu / listbox rows (SelectItem, DropdownMenu*Item) → `cursor-pointer` (override shadcn `cursor-default`)
+  - Text fields → default I-beam; disabled → `cursor-not-allowed`
+  - Disabled interactive controls → `disabled:pointer-events-none` / `data-[disabled]:pointer-events-none` plus `disabled:cursor-not-allowed` for class parity
+  - `pressable` / `pressable-row` imply `cursor: pointer` — do not redeclare at call sites
+  - Non-clickable rows → no `pressable-row` / pointer; do not inherit misleading row hover
 
 ## Styles
 

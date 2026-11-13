@@ -89,7 +89,7 @@ export function MobileListRow({
         'min-h-15 touch-manipulation rounded-none border-0 border-b border-border/60 last:border-b-0',
         'pressable-row',
         onClick &&
-          'cursor-pointer pressable [@media(hover:hover)]:hover:bg-muted/50',
+          'pressable [@media(hover:hover)]:hover:bg-muted/50',
         className,
       )}
       role={onClick ? 'button' : undefined}

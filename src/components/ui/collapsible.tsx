@@ -1,4 +1,5 @@
 import { Collapsible as CollapsiblePrimitive } from 'radix-ui'
+import { cn } from 'cn'
 
 function Collapsible({
   ...props
@@ -18,11 +19,17 @@ function CollapsibleTrigger({
 }
 
 function CollapsibleContent({
+  className,
   ...props
 }: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot="collapsible-content"
+      className={cn(
+        // Height only — settle ease (no overshoot). Keep short; this is frequent UI.
+        'overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down duration-settle ease-settle',
+        className,
+      )}
       {...props}
     />
   )

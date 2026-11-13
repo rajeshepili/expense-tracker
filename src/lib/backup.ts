@@ -1,7 +1,6 @@
 const LAST_EXPORT_KEY = 'expense-tracker-last-export-at'
 const REMINDER_DISMISS_KEY = 'expense-tracker-backup-reminder-dismissed-until'
 const REMINDER_HIDDEN_KEY = 'expense-tracker-backup-reminder-hidden'
-const LOCAL_DATA_HIDDEN_KEY = 'expense-tracker-local-data-callout-hidden'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -46,22 +45,6 @@ export function hideBackupReminderForever() {
     globalThis.localStorage.setItem(REMINDER_HIDDEN_KEY, '1')
   } catch {
     // private mode / quota
-  }
-}
-
-export function hideLocalDataCalloutForever() {
-  try {
-    globalThis.localStorage.setItem(LOCAL_DATA_HIDDEN_KEY, '1')
-  } catch {
-    // private mode / quota
-  }
-}
-
-export function isLocalDataCalloutHidden(): boolean {
-  try {
-    return globalThis.localStorage.getItem(LOCAL_DATA_HIDDEN_KEY) === '1'
-  } catch {
-    return false
   }
 }
 

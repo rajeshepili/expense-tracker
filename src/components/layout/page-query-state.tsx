@@ -5,13 +5,19 @@ import {
   CategoriesPageSkeleton,
   LedgerPageSkeleton,
   ListRowsSkeleton,
+  OverviewBodySkeleton,
   RecurringPageSkeleton,
   SavingsPageSkeleton,
 } from '#/components/layout/page-skeletons'
 import type { ReactNode } from 'react'
 
 type PageLoadingVariant =
-  'default' | 'ledger' | 'recurring' | 'categories' | 'savings'
+  | 'default'
+  | 'ledger'
+  | 'recurring'
+  | 'categories'
+  | 'savings'
+  | 'overview'
 
 const skeletons: Record<PageLoadingVariant, ReactNode> = {
   default: <ListRowsSkeleton rows={6} />,
@@ -19,6 +25,7 @@ const skeletons: Record<PageLoadingVariant, ReactNode> = {
   recurring: <RecurringPageSkeleton />,
   categories: <CategoriesPageSkeleton />,
   savings: <SavingsPageSkeleton />,
+  overview: <OverviewBodySkeleton />,
 }
 
 export function PageLoading({

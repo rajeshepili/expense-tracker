@@ -1,4 +1,5 @@
 @utility pressable {
+  cursor: pointer;
   transition: transform var(--duration-press) linear;
   &:active {
     transform: scale(0.97);
@@ -6,6 +7,7 @@
 }
 
 @utility pressable-row {
+  cursor: pointer;
   transition: background-color var(--duration-press) linear;
   &:active {
     background-color: var(--muted);

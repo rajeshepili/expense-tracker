@@ -85,9 +85,9 @@ Phone install and Android notes: [mobile.md](./mobile.md).
 
 ## Backups and warnings in the UI
 
-- Onboarding and Overview show a short callout: use Chromium, avoid private mode, clearing site data wipes the ledger.
-- Overview → Budget can export or restore a `.sqlite3` file (restore replaces local data and reloads).
-- A backup reminder appears if nothing was exported for about two weeks (snooze for a week).
+- Onboarding shows the local-storage education callout (Chromium, avoid private mode, clearing site data wipes the ledger). Overview does not keep a permanent fixture.
+- Backup modal reinforces that data is browser-local; Overview → Backup can export or restore a `.sqlite3` file.
+- A backup reminder appears on Overview only when an export is overdue (~two weeks; snooze for a week).
 
 See `src/features/shared/local-data.tsx`, `src/data/backup.ts`, and `src/lib/backup.ts`.
 

@@ -75,7 +75,7 @@ pnpm preview   # Nitro Node server (applies COEP to HTML + /assets)
 | `src/lib/`                           | Domain helpers (`finance/`, forms, savings, motion)                            |
 | `src/lib/query/`                     | Query keys, invalidation, route prefetch                                       |
 | `src/styles/`                        | Ordered CSS modules (`00`–`70`); entry is `styles.css`                         |
-| `src/features/shared/local-data.tsx` | Persistence callout + backup UI                                                |
+| `src/features/shared/local-data.tsx` | Onboarding storage education + overdue backup reminder                         |
 | `src/data/backup.ts`                 | Export / restore SQLite file                                                   |
 | `server/plugins/`                    | Nitro plugins (cross-origin isolation headers)                                 |
 | `public/`                            | PWA manifest + icons                                                           |

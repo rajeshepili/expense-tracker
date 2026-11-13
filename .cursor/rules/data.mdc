@@ -1,6 +1,6 @@
 ---
 description: Local SQLite repository and query patterns
-globs: src/data/**/*.{ts,tsx},src/db/**/*.{ts,tsx},src/lib/query/**/*.{ts,tsx}
+globs: src/data/**/*.{ts,tsx},src/db/**/*.{ts,tsx},src/lib/query/**/*.{ts,tsx},src/lib/finance/**/*.{ts,tsx},src/lib/errors.ts
 alwaysApply: false
 ---
 
@@ -8,9 +8,38 @@ alwaysApply: false
 
 - Bootstrap via `bootstrapDatabase()` / app gate before queries
 - Prefer repository functions over raw Drizzle in routes
-- Implementation lives in `src/data/repo/*`; keep importing from `src/data/repository.ts`
+- Implementation lives in `src/data/repo/*`; **normal app code imports from** `src/data/repository.ts`
+- **Cold-start only** (`app-gate.tsx`, onboarding paint path) may dynamic-import `#/data/repo/*` — do not add a second public barrel, and do not convert those dynamics back to the repository barrel
 - Default budget / currency live in `settings` row `id = 'default'`
 - Optional month overrides live in `monthly_budgets` (`year_month` = `YYYY-MM`)
 - Category delete must reassign dependent transactions / recurring / savings rows
 - Do not introduce a server database or `DATABASE_URL` for the app UI
 - Query keys / invalidation / prefetch live under `src/lib/query/`
+
+## Invalidation
+
+- After mutations call `invalidateAfter(queryClient, scopes)` from `#/lib/query/invalidation`
+- Prefer frozen presets (`afterAccountWrite`, `afterSavingsWrite`, `afterCategoryWrite`, `afterRecurringWrite`, `afterTransactionWrite`, `afterSettingsWrite`, `afterOnboarding`, `afterRecurringRecord`) over ad-hoc scope arrays
+- Overview invalidation uses `refetchType: 'active'` — presets must not change that
+- WAL checkpoint coverage stays on transactions / transfers / accounts / recurring / savingsGoals
+
+## Finance parsers
+
+- `#/lib/finance/parse`: `parseNonNegativeAmount` (≥ 0), `parsePositiveAmount` (> 0), `parseDisplayCurrency`
+- Budget / starting balance → non-negative; contributions / fund / ledger amounts → positive
+- Parsers throw `ValidationError` with stable user-facing messages
+- Empty / whitespace / junk → validation error (not `NaN` into the repo)
+- Currency: `isCurrencyCode` then `money(0, code)` — no parallel `/^[A-Z]{3}$/` regex
+
+## Errors (throw sites)
+
+| Kind | Class | When |
+| --- | --- | --- |
+| User-fixable input / domain rule | `ValidationError` | Bad amount, missing category, same from/to, etc. |
+| Missing row | `NotFoundError` | Update/delete on absent entity |
+| State conflict | `ConflictError` | Sole-account / invariant clash |
+| Unexpected / infra | plain `Error` or `AppError` | DB not ready — rare in UI paths |
+
+- Touched repo + form hooks + finance parsers use `ValidationError` / `NotFoundError` / `ConflictError`, not bare `Error` for domain rules
+- UI reads via `getErrorMessage` / `formatQueryError` / `makeMutationErrorHandler` — never raw `mutation.error.message`
+- Do not leak SQLite/OPFS driver internals; use `getErrorMessage(..., fallback)`

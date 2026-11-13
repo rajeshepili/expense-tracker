@@ -128,6 +128,10 @@ export function BackupModal({
       }}
     >
       <div className="grid gap-3 py-2">
+        <p className="text-sm text-muted-foreground">
+          Stored only in this browser — clearing site data or switching devices
+          can erase it. Export a backup you can restore later.
+        </p>
         <p className="text-sm text-muted-foreground">{lastLabel}</p>
         <label
           htmlFor="reminders-switch"
