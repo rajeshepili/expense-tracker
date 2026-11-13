@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import {
+  afterAccountWrite,
+  afterCategoryWrite,
+  afterOnboarding,
+  afterRecurringRecord,
+  afterRecurringWrite,
+  afterSavingsWrite,
+  afterSettingsWrite,
+  afterTransactionWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 
 vi.mock('#/db/index', () => ({
@@ -67,5 +77,48 @@ describe('invalidateAfter', () => {
     await invalidateAfter(queryClient, ['transactions'])
 
     expect(scheduleCheckpointWal).toHaveBeenCalledOnce()
+  })
+
+  it('exports frozen scope presets', () => {
+    expect([...afterAccountWrite]).toEqual(['accounts', 'transactions'])
+    expect([...afterSavingsWrite]).toEqual(['savingsGoals'])
+    expect([...afterCategoryWrite]).toEqual([
+      'categories',
+      'transactions',
+      'recurring',
+    ])
+    expect([...afterRecurringWrite]).toEqual([
+      'recurring',
+      'categories',
+      'accounts',
+    ])
+    expect([...afterTransactionWrite]).toEqual(['transactions', 'accounts'])
+    expect([...afterSettingsWrite]).toEqual(['settings'])
+    expect([...afterRecurringRecord]).toEqual(['transactions', 'recurring'])
+    expect([...afterOnboarding]).toEqual([
+      'settings',
+      'transactions',
+      'recurring',
+      'categories',
+      'accounts',
+      'savingsGoals',
+      'overview',
+    ])
+  })
+
+  it('accepts presets in invalidateAfter', async () => {
+    const queryClient = new QueryClient()
+    const spy = vi.spyOn(queryClient, 'invalidateQueries')
+
+    await invalidateAfter(queryClient, afterTransactionWrite)
+
+    const keys = spy.mock.calls.map((call) => call[0]?.queryKey)
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        queryKeys.transactions,
+        queryKeys.accounts,
+        queryKeys.overview,
+      ]),
+    )
   })
 })

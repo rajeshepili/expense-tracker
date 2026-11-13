@@ -6,7 +6,7 @@ import {
   getSettings,
   listCategories,
 } from '#/data/repository'
-import { formatQueryError } from '#/lib/errors'
+import { combineQueryStatus } from '#/lib/query/status'
 import { partitionSavingsGoals, savingsProgressPercent } from '#/lib/savings'
 
 export function useSavingsList() {
@@ -39,11 +39,10 @@ export function useSavingsList() {
     [goals],
   )
 
-  const isLoading = goalsQuery.isPending || settingsQuery.isPending
-  const isError = goalsQuery.isError || settingsQuery.isError
-  const errorMessage = isError
-    ? formatQueryError(goalsQuery.error ?? settingsQuery.error)
-    : null
+  const { isLoading, isError, errorMessage, retry } = combineQueryStatus([
+    goalsQuery,
+    settingsQuery,
+  ])
 
   return {
     goals,
@@ -55,10 +54,7 @@ export function useSavingsList() {
     isLoading,
     isError,
     errorMessage,
-    retry: () => {
-      void goalsQuery.refetch()
-      void settingsQuery.refetch()
-    },
+    retry,
     savingsProgressPercent,
   }
 }

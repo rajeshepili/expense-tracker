@@ -43,7 +43,7 @@ export function makeMutationErrorHandler<
   fallback: string,
   context?: TContext,
 ) {
-  return (err: Error) => {
+  return (err: unknown) => {
     setError(getErrorMessage(err, fallback))
     context?.reopenDialog?.()
   }

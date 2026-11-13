@@ -9,7 +9,7 @@ import {
   listAccounts,
 } from '#/data/repository'
 import { sortRecurring } from '#/lib/recurring-form'
-import { formatQueryError } from '#/lib/errors'
+import { combineQueryStatus } from '#/lib/query/status'
 
 export function useRecurringList() {
   const recurringQuery = useQuery({
@@ -55,17 +55,11 @@ export function useRecurringList() {
     .filter((account) => !account.closed)
     .map((account) => ({ id: account.id, name: account.name }))
 
-  const isLoading =
-    recurringQuery.isPending ||
-    settingsQuery.isPending ||
-    monthBudgetQuery.isPending
-  const isError =
-    recurringQuery.isError || settingsQuery.isError || monthBudgetQuery.isError
-  const errorMessage = isError
-    ? formatQueryError(
-        recurringQuery.error ?? settingsQuery.error ?? monthBudgetQuery.error,
-      )
-    : null
+  const { isLoading, isError, errorMessage, retry } = combineQueryStatus([
+    recurringQuery,
+    settingsQuery,
+    monthBudgetQuery,
+  ])
 
   return {
     items,
@@ -77,10 +71,6 @@ export function useRecurringList() {
     isLoading,
     isError,
     errorMessage,
-    retry: () => {
-      void recurringQuery.refetch()
-      void settingsQuery.refetch()
-      void monthBudgetQuery.refetch()
-    },
+    retry,
   }
 }

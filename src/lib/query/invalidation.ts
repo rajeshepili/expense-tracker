@@ -12,9 +12,57 @@ export type InvalidateScope =
   | 'savingsGoals'
   | 'overview'
 
+/** Frozen scope lists for common writes — prefer these over ad-hoc arrays. */
+export const afterAccountWrite = [
+  'accounts',
+  'transactions',
+] as const satisfies readonly InvalidateScope[]
+
+export const afterSavingsWrite = [
+  'savingsGoals',
+] as const satisfies readonly InvalidateScope[]
+
+export const afterCategoryWrite = [
+  'categories',
+  'transactions',
+  'recurring',
+] as const satisfies readonly InvalidateScope[]
+
+export const afterRecurringWrite = [
+  'recurring',
+  'categories',
+  'accounts',
+] as const satisfies readonly InvalidateScope[]
+
+export const afterTransactionWrite = [
+  'transactions',
+  'accounts',
+] as const satisfies readonly InvalidateScope[]
+
+export const afterSettingsWrite = [
+  'settings',
+] as const satisfies readonly InvalidateScope[]
+
+/** Complete onboarding / sample / restore — strictest list used by sample load. */
+export const afterOnboarding = [
+  'settings',
+  'transactions',
+  'recurring',
+  'categories',
+  'accounts',
+  'savingsGoals',
+  'overview',
+] as const satisfies readonly InvalidateScope[]
+
+/** Record-from-recurring creates a ledger row and updates the bill. */
+export const afterRecurringRecord = [
+  'transactions',
+  'recurring',
+] as const satisfies readonly InvalidateScope[]
+
 export async function invalidateAfter(
   queryClient: QueryClient,
-  scopes: InvalidateScope[],
+  scopes: readonly InvalidateScope[],
 ) {
   const tasks: Promise<unknown>[] = []
   const set = new Set(scopes)

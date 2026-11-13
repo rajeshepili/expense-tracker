@@ -1,7 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { OverviewBodySkeleton } from '#/components/layout/page-skeletons'
-import { PageShell } from '#/components/layout/page-shell'
+import { PageLoading } from '#/components/layout/page-query-state'
 import { isYearMonth } from '#/lib/finance'
 
 type OverviewSearch = {
@@ -11,6 +10,8 @@ type OverviewSearch = {
 /**
  * Thin match stub — router loads this for `/` even while AppGate hides Outlet
  * during onboarding. Keep imports minimal so Overview UI stays off first-run.
+ * Suspense uses PageLoading `overview` (skeleton only); header chrome lives in
+ * OverviewLoadingShell inside the lazy Overview chunk.
  */
 const OverviewScreen = lazy(() =>
   import('#/features/overview/overview-screen').then((m) => ({
@@ -31,17 +32,7 @@ export const Route = createFileRoute('/')({
 function Home() {
   return (
     <Suspense
-      fallback={
-        <PageShell
-          scroll="page"
-          aria-busy="true"
-          aria-live="polite"
-          aria-label="Loading overview…"
-        >
-          <span className="sr-only">Loading overview…</span>
-          <OverviewBodySkeleton />
-        </PageShell>
-      }
+      fallback={<PageLoading label="Loading overview…" variant="overview" />}
     >
       <OverviewScreen />
     </Suspense>

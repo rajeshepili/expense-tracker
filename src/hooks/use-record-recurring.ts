@@ -6,8 +6,12 @@ import {
   skipRecurringOccurrence,
 } from '#/data/repository'
 import type { RecordRecurringOverrides } from '#/data/repository'
+import { getErrorMessage } from '#/lib/errors'
 import { amountDue, canOneTapRecord, formatIsoDate, money } from '#/lib/finance'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import {
+  afterRecurringRecord,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import {
   readTransactionDefaults,
   rememberTransactionDefaults,
@@ -77,7 +81,7 @@ export function useRecordRecurring() {
             ? (variables.overrides.paymentMethodId ?? '')
             : defaults.paymentMethodId,
       })
-      await invalidateAfter(queryClient, ['transactions', 'recurring'])
+      await invalidateAfter(queryClient, afterRecurringRecord)
 
       if (result.partial && result.remainingAmount !== null) {
         toast.success(
@@ -98,8 +102,8 @@ export function useRecordRecurring() {
       }
       setToastContext(null)
     },
-    onError: (error: Error) => {
-      toast.error(error.message)
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Could not record bill'))
     },
   })
 
@@ -109,8 +113,8 @@ export function useRecordRecurring() {
       await invalidateAfter(queryClient, ['recurring'])
       toast.success(`Skipped · next ${formatIsoDate(result.nextDate, true)}`)
     },
-    onError: (error: Error) => {
-      toast.error(error.message)
+    onError: (error: unknown) => {
+      toast.error(getErrorMessage(error, 'Could not skip bill'))
     },
   })
 

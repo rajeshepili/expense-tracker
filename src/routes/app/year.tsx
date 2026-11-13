@@ -17,10 +17,10 @@ import { PageError, PageLoading } from '#/components/layout/page-query-state'
 import { PageShell } from '#/components/layout/page-shell'
 import { StatTile } from '#/features/shared/stat-tile'
 import { getSettings, getYearOverview } from '#/data/repository'
-import { formatQueryError } from '#/lib/errors'
 import { money } from '#/lib/finance'
 import { queryKeys } from '#/lib/query/keys'
-import { CategorySpendChart } from '#/features/overview/category-spend-chart'
+import { combineQueryStatus } from '#/lib/query/status'
+import { CategorySpendChart } from '#/features/overview/overview-category-spend-chart'
 
 export const Route = createFileRoute('/year')({
   validateSearch: (search: Record<string, unknown>) => {
@@ -155,17 +155,26 @@ function YearPage() {
     queryFn: getSettings,
   })
 
-  if (yearQuery.isPending || settingsQuery.isPending) {
+  const { isLoading, isError, errorMessage, retry } = combineQueryStatus([
+    yearQuery,
+    settingsQuery,
+  ])
+
+  if (isLoading) {
     return <PageLoading label={`Loading ${yearState}…`} variant="default" />
   }
-  if (yearQuery.isError || settingsQuery.isError) {
+  if (isError) {
     return (
       <PageError
         title={`Could not load ${yearState}`}
-        message={formatQueryError(yearQuery.error ?? settingsQuery.error)}
-        onRetry={() => void yearQuery.refetch()}
+        message={errorMessage}
+        onRetry={retry}
       />
     )
+  }
+
+  if (!yearQuery.data) {
+    return <PageLoading label={`Loading ${yearState}…`} variant="default" />
   }
 
   const data = yearQuery.data

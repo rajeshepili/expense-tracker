@@ -20,7 +20,7 @@ export function useOptimisticMutation<TData, TVars, TResult = unknown>({
   queryClient: QueryClient
   mutationFn: (vars: TVars) => Promise<TResult>
   queryKey: QueryKey
-  invalidateKeys: InvalidateScope[]
+  invalidateKeys: readonly InvalidateScope[]
   onMutate?: (
     vars: TVars,
   ) => Promise<MutateContext<TData> | void> | MutateContext<TData> | void

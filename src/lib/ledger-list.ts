@@ -11,7 +11,7 @@ import {
   listCategories,
   listAccounts,
 } from '#/data/repository'
-import { formatQueryError } from '#/lib/errors'
+import { combineQueryStatus } from '#/lib/query/status'
 import { currentYearMonth } from '#/lib/finance'
 
 interface UseLedgerListArgs {
@@ -122,13 +122,11 @@ export function useLedgerList({ search, filter, query }: UseLedgerListArgs) {
     totalsPending: totalsQuery.isPending,
   })
 
-  const isLoading =
-    (transactionsQuery.isPending || settingsQuery.isPending) &&
-    !transactionsQuery.data
-  const isError = transactionsQuery.isError || settingsQuery.isError
-  const errorMessage = isError
-    ? formatQueryError(transactionsQuery.error ?? settingsQuery.error)
-    : null
+  const status = combineQueryStatus([transactionsQuery, settingsQuery], {
+    retryQueries: [transactionsQuery, settingsQuery, totalsQuery],
+  })
+  // Keep placeholder/cached rows visible — do not flash full-page loading.
+  const isLoading = status.isLoading && !transactionsQuery.data
 
   const isFetching =
     transactionsQuery.isFetching && !transactionsQuery.isPending
@@ -144,13 +142,9 @@ export function useLedgerList({ search, filter, query }: UseLedgerListArgs) {
     loadMore: () => setPageLimit((n) => n + LEDGER_PAGE_SIZE),
     isLoading,
     isFetching,
-    isError,
-    errorMessage,
+    isError: status.isError,
+    errorMessage: status.errorMessage,
     currency: settingsQuery.data?.currency ?? 'USD',
-    retry: () => {
-      void transactionsQuery.refetch()
-      void settingsQuery.refetch()
-      void totalsQuery.refetch()
-    },
+    retry: status.retry,
   }
 }
