@@ -224,17 +224,17 @@ describe('normalizeSavingsGoalCreate / Update', () => {
   it('rejects invalid create input', () => {
     expect(() =>
       normalizeSavingsGoalCreate({ name: '  ', targetAmount: 10 }),
-    ).toThrow(/Name/)
+    ).toThrow(/goal name/)
     expect(() =>
       normalizeSavingsGoalCreate({ name: 'X', targetAmount: 0 }),
-    ).toThrow(/Target/)
+    ).toThrow(/target amount/)
     expect(() =>
       normalizeSavingsGoalCreate({
         name: 'X',
         targetAmount: 10,
         currentAmount: -1,
       }),
-    ).toThrow(/Current/)
+    ).toThrow(/current amount/)
   })
 
   it('normalizes updates and clamps when target shrinks', () => {

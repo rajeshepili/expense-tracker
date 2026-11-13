@@ -2,7 +2,7 @@ export function formatIsoDate(iso: string, withYear = false) {
   if (!iso) return '—'
   const date = new Date(`${iso}T12:00:00`)
   if (isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
     ...(withYear ? { year: 'numeric' as const } : {}),
@@ -60,7 +60,7 @@ export function yearRange(year: string): { from: string; to: string } {
 export function formatYearMonth(yearMonth: string) {
   const [year, month] = yearMonth.split('-').map(Number)
   if (!year || !month) return yearMonth
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat(undefined, {
     month: 'long',
     year: 'numeric',
   }).format(new Date(Date.UTC(year, month - 1, 1)))

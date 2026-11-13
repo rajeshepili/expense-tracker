@@ -1,4 +1,5 @@
 export * from './currency'
+export * from './parse'
 export * from './dates'
 export * from './recurring'
 export * from './projection'

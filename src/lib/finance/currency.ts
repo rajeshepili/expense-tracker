@@ -69,3 +69,45 @@ export const percent = (value: number) =>
     style: 'percent',
     maximumFractionDigits: 0,
   }).format(value)
+
+export function currencyFractionDigits(code: string): number {
+  try {
+    const digits = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+    }).resolvedOptions().maximumFractionDigits
+    return typeof digits === 'number' ? digits : 2
+  } catch {
+    return 2
+  }
+}
+
+export type AmountStepKind =
+  | 'budget'
+  | 'balance'
+  | 'transaction'
+  | 'contribution'
+
+export function amountInputStep(
+  currency: string,
+  kind: AmountStepKind,
+): number {
+  const digits = currencyFractionDigits(currency)
+  const zeroDecimal = digits === 0
+  switch (kind) {
+    case 'budget':
+      return zeroDecimal ? 100 : 50
+    case 'balance':
+    case 'contribution':
+      return zeroDecimal ? 100 : 10
+    case 'transaction':
+    default:
+      return zeroDecimal ? 1 : 10 ** -digits
+  }
+}
+
+export function amountInputMode(
+  currency: string,
+): 'numeric' | 'decimal' {
+  return currencyFractionDigits(currency) === 0 ? 'numeric' : 'decimal'
+}

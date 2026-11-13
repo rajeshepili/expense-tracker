@@ -1,4 +1,6 @@
+import { ValidationError } from '#/lib/errors'
 import { MONEY_EPSILON, todayIso } from './finance'
+import { parsePositiveAmount as requirePositiveAmount } from './finance/parse'
 import type {
   SavingsGoalInput,
   SavingsGoalRow,
@@ -103,10 +105,13 @@ export function defaultContributionAmount(
   return Math.min(incomeAmount, remaining)
 }
 
+/** Nullable wrapper for UI drafts — throws are converted to null. */
 export function parsePositiveAmount(raw: string): number | null {
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value <= 0) return null
-  return value
+  try {
+    return requirePositiveAmount(raw)
+  } catch {
+    return null
+  }
 }
 
 export function exceedsRemaining(amount: number, remaining: number): boolean {
@@ -138,13 +143,13 @@ export function normalizeSavingsGoalCreate(input: SavingsGoalInput): {
   categoryId: string | null
 } {
   const name = input.name.trim()
-  if (!name) throw new Error('Name is required')
+  if (!name) throw new ValidationError('Enter a goal name')
   if (!Number.isFinite(input.targetAmount) || input.targetAmount <= 0) {
-    throw new Error('Target amount must be greater than 0')
+    throw new ValidationError('Enter a target amount greater than 0')
   }
   const current = input.currentAmount ?? 0
   if (!Number.isFinite(current) || current < 0) {
-    throw new Error('Current amount must be 0 or more')
+    throw new ValidationError('Enter a current amount (0 or more)')
   }
   return {
     name,
@@ -163,20 +168,20 @@ export function normalizeSavingsGoalUpdate(
 
   if (input.name !== undefined) {
     const name = input.name.trim()
-    if (!name) throw new Error('Name is required')
+    if (!name) throw new ValidationError('Enter a goal name')
     updates.name = name
   }
 
   if (input.targetAmount !== undefined) {
     if (!Number.isFinite(input.targetAmount) || input.targetAmount <= 0) {
-      throw new Error('Target amount must be greater than 0')
+      throw new ValidationError('Enter a target amount greater than 0')
     }
     updates.targetAmount = input.targetAmount
   }
 
   if (input.currentAmount !== undefined) {
     if (!Number.isFinite(input.currentAmount) || input.currentAmount < 0) {
-      throw new Error('Current amount must be 0 or more')
+      throw new ValidationError('Enter a current amount (0 or more)')
     }
     updates.currentAmount = input.currentAmount
   }
