@@ -2,15 +2,8 @@ import { LocalDataCallout } from '#/features/shared/local-data'
 import { Button } from '#/components/ui/button'
 import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
-import { CURRENCIES, currencyLabel, isCurrencyCode } from '#/lib/finance'
+import { CurrencyPicker } from '#/features/shared/currency-picker'
+import { amountInputMode, amountInputStep } from '#/lib/finance'
 
 type MoneyStepProps = {
   headingId: string
@@ -66,23 +59,12 @@ export function MoneyStep({
       <FieldGroup className="gap-5">
         <Field>
           <FieldLabel htmlFor="onboarding-currency">Currency</FieldLabel>
-          <Select value={currency} onValueChange={onCurrencyChange}>
-            <SelectTrigger id="onboarding-currency" className="min-h-11 w-full">
-              <SelectValue placeholder="Choose currency" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {(isCurrencyCode(currency)
-                  ? CURRENCIES
-                  : [currency, ...CURRENCIES]
-                ).map((code) => (
-                  <SelectItem key={code} value={code}>
-                    {currencyLabel(code)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <CurrencyPicker
+            id="onboarding-currency"
+            value={currency}
+            onValueChange={onCurrencyChange}
+            className="min-h-11"
+          />
         </Field>
 
         <Field>
@@ -93,9 +75,9 @@ export function MoneyStep({
             id="onboarding-budget"
             name="budget"
             type="number"
-            inputMode="decimal"
+            inputMode={amountInputMode(currency)}
             min="0"
-            step="0.01"
+            step={amountInputStep(currency, 'budget')}
             autoComplete="off"
             className="min-h-11"
             value={budget}
@@ -104,7 +86,7 @@ export function MoneyStep({
         </Field>
       </FieldGroup>
 
-      <div className="mt-auto flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <Button
           size="lg"
           className="pressable min-h-11 w-full"

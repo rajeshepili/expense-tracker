@@ -3,7 +3,9 @@ import { cn } from 'cn'
 import { Button } from '#/components/ui/button'
 import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
+import { DatePicker } from '#/features/shared/date-picker'
 import { AccountSelect, CategorySelect } from '#/features/shared/entity-selects'
+import { amountInputMode, amountInputStep } from '#/lib/finance'
 import type { LedgerFormState } from '#/lib/ledger-form'
 import { canTransferBetweenAccounts } from '#/lib/sole-account'
 import type { TransactionType } from '#/lib/types'
@@ -16,6 +18,7 @@ type LedgerFormFieldsProps = {
   setType: (type: TransactionType) => void
   categories: NamedOption[]
   methods: NamedOption[]
+  currency?: string
   descriptionRef?: RefObject<HTMLInputElement | null>
 }
 
@@ -25,6 +28,7 @@ export function LedgerFormFields({
   setType,
   categories,
   methods,
+  currency = 'USD',
   descriptionRef,
 }: LedgerFormFieldsProps) {
   const isTransfer = form.type === 'transfer'
@@ -95,16 +99,16 @@ export function LedgerFormFields({
           }
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="grid gap-2">
           <Label htmlFor="ledger-amount">Amount</Label>
           <Input
             id="ledger-amount"
             name="amount"
             type="number"
-            inputMode="decimal"
+            inputMode={amountInputMode(currency)}
             min="0"
-            step="0.01"
+            step={amountInputStep(currency, 'transaction')}
             autoComplete="off"
             placeholder="0.00"
             value={form.amount}
@@ -118,16 +122,13 @@ export function LedgerFormFields({
         </div>
         <div className="grid gap-2">
           <Label htmlFor="ledger-date">Date</Label>
-          <Input
+          <DatePicker
             id="ledger-date"
-            name="date"
-            type="date"
-            autoComplete="off"
             value={form.date}
-            onChange={(event) =>
+            onChange={(date) =>
               setForm((current) => ({
                 ...current,
-                date: event.target.value,
+                date,
               }))
             }
           />

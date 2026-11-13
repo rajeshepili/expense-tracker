@@ -23,6 +23,7 @@ import { EmptyState } from '#/components/layout/empty-state'
 import { listTransactionsForRecurring } from '#/data/repository'
 import { useIsMobile } from '#/hooks/use-media-query'
 import type { useRecordRecurring } from '#/hooks/use-record-recurring'
+import { getErrorMessage } from '#/lib/errors'
 import {
   amountDue,
   cadenceLabel,
@@ -306,9 +307,10 @@ export function BillDetailSheet({
         ) : paymentsQuery.isError ? (
           <div className="flex flex-col items-center gap-2 py-4 text-center">
             <p className="text-sm text-muted-foreground">
-              {paymentsQuery.error instanceof Error
-                ? paymentsQuery.error.message
-                : 'Could not load payments.'}
+              {getErrorMessage(
+                paymentsQuery.error,
+                'Could not load payments.',
+              )}
             </p>
             <Button
               type="button"

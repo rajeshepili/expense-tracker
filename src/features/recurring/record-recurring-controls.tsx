@@ -8,6 +8,7 @@ import {
   FieldError,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
+import { DatePicker } from '#/features/shared/date-picker'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +19,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '#/components/ui/alert-dialog'
-import { amountDue, canOneTapRecord, formatIsoDate, money } from '#/lib/finance'
+import {
+  amountDue,
+  amountInputMode,
+  amountInputStep,
+  canOneTapRecord,
+  formatIsoDate,
+  money,
+  parseNonNegativeAmount,
+} from '#/lib/finance'
+import { getErrorMessage } from '#/lib/errors'
 import type { useRecordRecurring } from '#/hooks/use-record-recurring'
 
 type AccountOption = { id: string; name: string }
@@ -51,12 +61,14 @@ export function RecordRecurringControls({
 
   function validateDraft() {
     let valid = true
-    const amount = Number(adjustDraft.amount)
-    if (!adjustDraft.amount.trim() || !Number.isFinite(amount) || amount < 0) {
-      setAmountError('Enter a valid amount (0 or more)')
-      valid = false
-    } else {
+    try {
+      parseNonNegativeAmount(adjustDraft.amount)
       setAmountError('')
+    } catch (err) {
+      setAmountError(
+        getErrorMessage(err, 'Enter a valid amount (0 or more)'),
+      )
+      valid = false
     }
     if (!adjustDraft.date) {
       setDateError('Enter a date')
@@ -110,9 +122,9 @@ export function RecordRecurringControls({
               id="record-amount"
               name="amount"
               type="number"
-              inputMode="decimal"
+              inputMode={amountInputMode(currencyHint ?? 'USD')}
               min="0"
-              step="0.01"
+              step={amountInputStep(currencyHint ?? 'USD', 'transaction')}
               autoComplete="off"
               value={adjustDraft.amount}
               onChange={(event) => {
@@ -131,21 +143,17 @@ export function RecordRecurringControls({
           </Field>
           <Field>
             <FieldLabel htmlFor="record-date">Date</FieldLabel>
-            <Input
+            <DatePicker
               id="record-date"
-              name="date"
-              type="date"
-              autoComplete="off"
               value={adjustDraft.date}
-              onChange={(event) => {
+              onChange={(date) => {
                 setDateError('')
                 setAdjustDraft((current) => ({
                   ...current,
-                  date: event.target.value,
+                  date,
                 }))
               }}
-              aria-invalid={Boolean(dateError)}
-              aria-describedby={dateError ? 'date-error' : undefined}
+              className={dateError ? 'border-destructive' : undefined}
             />
             {dateError ? (
               <FieldError id="date-error">{dateError}</FieldError>

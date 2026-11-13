@@ -10,14 +10,7 @@ import {
   FieldLabel,
 } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
+import { CurrencyPicker } from '#/features/shared/currency-picker'
 import {
   clearMonthBudget,
   getOverview,
@@ -25,14 +18,19 @@ import {
   updateSettings,
 } from '#/data/repository'
 import {
-  CURRENCIES,
+  amountInputMode,
+  amountInputStep,
   currencyLabel,
   formatYearMonth,
-  isCurrencyCode,
-  money,
   monthBudgetMatchesDefault,
+  parseDisplayCurrency,
+  parseNonNegativeAmount,
 } from '#/lib/finance'
-import { invalidateAfter } from '#/lib/query/invalidation'
+import { getErrorMessage } from '#/lib/errors'
+import {
+  afterSettingsWrite,
+  invalidateAfter,
+} from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
 
 export function BudgetModal({
@@ -73,23 +71,15 @@ export function BudgetModal({
 
   const settingsMutation = useMutation({
     mutationFn: async () => {
-      const defaultBudget = Number(defaultBudgetDraft)
-      const monthValue = Number(monthBudgetDraft)
-      if (!Number.isFinite(defaultBudget) || defaultBudget < 0) {
-        throw new Error('Enter a valid default budget (0 or more)')
-      }
-      if (!Number.isFinite(monthValue) || monthValue < 0) {
-        throw new Error('Enter a valid budget for this month (0 or more)')
-      }
-      const currency = currencyDraft.trim().toUpperCase()
-      if (!/^[A-Z]{3}$/.test(currency)) {
-        throw new Error('Choose a valid currency')
-      }
-      try {
-        money(0, currency)
-      } catch {
-        throw new Error('Choose a valid currency')
-      }
+      const defaultBudget = parseNonNegativeAmount(
+        defaultBudgetDraft,
+        'Enter a valid default budget (0 or more)',
+      )
+      const monthValue = parseNonNegativeAmount(
+        monthBudgetDraft,
+        'Enter a valid budget for this month (0 or more)',
+      )
+      const currency = parseDisplayCurrency(currencyDraft)
 
       const targetYearMonth = overviewQuery.data?.monthBudget.yearMonth
       if (!targetYearMonth)
@@ -103,7 +93,7 @@ export function BudgetModal({
       }
     },
     onSuccess: async () => {
-      await invalidateAfter(queryClient, ['settings'])
+      await invalidateAfter(queryClient, afterSettingsWrite)
       onOpenChange(false)
     },
   })
@@ -120,14 +110,15 @@ export function BudgetModal({
         overviewQuery.data?.monthBudget.defaultBudget ??
         Number(defaultBudgetDraft)
       setMonthBudgetDraft(String(defaultBudget))
-      await invalidateAfter(queryClient, ['settings'])
+      await invalidateAfter(queryClient, afterSettingsWrite)
     },
   })
 
-  const error =
-    settingsMutation.error?.message ??
-    revertMonthMutation.error?.message ??
-    null
+  const error = settingsMutation.isError
+    ? getErrorMessage(settingsMutation.error, 'Could not save settings')
+    : revertMonthMutation.isError
+      ? getErrorMessage(revertMonthMutation.error, 'Could not revert budget')
+      : null
 
   return (
     <ComposerFormModal
@@ -150,23 +141,11 @@ export function BudgetModal({
       <FieldGroup className="gap-4 py-2">
         <Field>
           <FieldLabel htmlFor="display-currency">Currency</FieldLabel>
-          <Select value={currencyDraft} onValueChange={setCurrencyDraft}>
-            <SelectTrigger id="display-currency" className="w-full">
-              <SelectValue placeholder="Choose currency" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {(isCurrencyCode(currencyDraft)
-                  ? CURRENCIES
-                  : [currencyDraft, ...CURRENCIES]
-                ).map((code) => (
-                  <SelectItem key={code} value={code}>
-                    {currencyLabel(code)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <CurrencyPicker
+            id="display-currency"
+            value={currencyDraft}
+            onValueChange={setCurrencyDraft}
+          />
         </Field>
         <Field>
           <FieldLabel htmlFor="default-budget">
@@ -176,9 +155,9 @@ export function BudgetModal({
             id="default-budget"
             name="defaultBudget"
             type="number"
-            inputMode="decimal"
+            inputMode={amountInputMode(currencyDraft)}
             min="0"
-            step="0.01"
+            step={amountInputStep(currencyDraft, 'budget')}
             autoComplete="off"
             value={defaultBudgetDraft}
             onChange={(event) => setDefaultBudgetDraft(event.target.value)}
@@ -215,9 +194,9 @@ export function BudgetModal({
             id="month-budget"
             name="monthBudget"
             type="number"
-            inputMode="decimal"
+            inputMode={amountInputMode(currencyDraft)}
             min="0"
-            step="0.01"
+            step={amountInputStep(currencyDraft, 'budget')}
             autoComplete="off"
             value={monthBudgetDraft}
             onChange={(event) => setMonthBudgetDraft(event.target.value)}

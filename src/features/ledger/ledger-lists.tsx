@@ -89,7 +89,7 @@ function LedgerTabletRow({
       size="sm"
       className={cn(
         'min-h-14 touch-manipulation gap-3 rounded-none border-0 border-b border-border/60 last:border-b-0',
-        'pressable-row cursor-pointer pressable [@media(hover:hover)]:hover:bg-muted/50',
+        'pressable-row pressable [@media(hover:hover)]:hover:bg-muted/50',
       )}
       role="button"
       tabIndex={0}
@@ -271,7 +271,7 @@ export function LedgerLists({
                   }
                 : undefined
             }
-            className="pressable-row cursor-pointer [@media(hover:hover)]:hover:bg-muted/40"
+            className="pressable-row [@media(hover:hover)]:hover:bg-muted/40"
             onClick={
               state === 'exit' ? undefined : () => onOpenDetail(transaction)
             }

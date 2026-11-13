@@ -422,7 +422,7 @@ function TourPopover({
         >
           <PopoverPrimitive.Popup
             data-slot="tour-popover"
-            className="flex w-80 origin-(--transform-origin) flex-col gap-3 rounded-2xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 outline-hidden"
+            className="flex w-[min(100vw-2rem,20rem)] origin-(--transform-origin) flex-col gap-3 rounded-2xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/5 outline-hidden md:w-[min(100vw-3rem,28rem)] md:gap-4 md:p-5 md:text-[0.9375rem]"
           >
             {targetEl && (
               <PopoverPrimitive.Arrow
@@ -438,7 +438,7 @@ function TourPopover({
                   {step?.title != null && (
                     <PopoverPrimitive.Title
                       data-slot="tour-popover-title"
-                      className="text-base font-medium"
+                      className="text-base font-medium md:text-lg"
                     >
                       {step.title}
                     </PopoverPrimitive.Title>
@@ -485,11 +485,20 @@ function TourPopover({
                   </div>
                   <div className="flex items-center gap-2">
                     {!ctx.isFirst && (
-                      <Button variant="ghost" size="xs" onClick={ctx.prev}>
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="md:h-8 md:px-2.5 md:has-[>svg]:px-2"
+                        onClick={ctx.prev}
+                      >
                         {labels?.back ?? 'Back'}
                       </Button>
                     )}
-                    <Button size="xs" onClick={ctx.next}>
+                    <Button
+                      size="xs"
+                      className="md:h-8 md:px-2.5 md:has-[>svg]:px-2"
+                      onClick={ctx.next}
+                    >
                       {ctx.isLast
                         ? (labels?.done ?? 'Done')
                         : (labels?.next ?? 'Next')}

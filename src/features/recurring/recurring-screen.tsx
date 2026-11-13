@@ -156,6 +156,7 @@ export function RecurringScreen() {
               categories={expenseCategories}
               incomeCategories={incomeCategories}
               accounts={accounts}
+              currency={currency}
             />
           </ComposerFormModal>
         }
@@ -239,7 +240,7 @@ export function RecurringScreen() {
         title={`Delete “${deleting?.name ?? 'recurring item'}”?`}
         description="This recurring expense will be removed. This cannot be undone."
         pending={deleteMutation.isPending}
-        error={deleteMutation.error?.message ?? null}
+        error={saveError}
         onConfirm={() => deleteMutation.mutate()}
       />
 

@@ -69,7 +69,7 @@ function BillRow({
         }
       }}
       className={cn(
-        'flex cursor-pointer items-center gap-3 rounded-xl border bg-card px-3.5 py-3.5 pressable',
+        'flex items-center gap-3 rounded-xl border bg-card px-3.5 py-3.5 pressable',
         '[@media(hover:hover)]:hover:bg-muted/40',
         !item.active && 'opacity-60',
       )}
@@ -139,7 +139,7 @@ function BillSection({
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="group flex items-center gap-1.5 text-left"
+              className="group flex cursor-pointer items-center gap-1.5 text-left"
             >
               <h2 className="text-sm font-medium tracking-tight">{title}</h2>
               <span className="text-xs tabular-nums text-muted-foreground">

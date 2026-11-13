@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { DatePicker } from '#/features/shared/date-picker'
 import { CategorySelect, AccountSelect } from '#/features/shared/entity-selects'
 import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
@@ -10,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { cadenceLabel } from '#/lib/finance'
+import { amountInputMode, amountInputStep, cadenceLabel } from '#/lib/finance'
 import type { RecurringFormState } from '#/lib/recurring-form'
 import type { RecurrenceCadence } from '#/lib/types'
 
@@ -22,6 +23,7 @@ type RecurringFormFieldsProps = {
   categories: NamedOption[]
   incomeCategories: NamedOption[]
   accounts: NamedOption[]
+  currency?: string
 }
 
 export function RecurringFormFields({
@@ -30,6 +32,7 @@ export function RecurringFormFields({
   categories,
   incomeCategories,
   accounts,
+  currency = 'USD',
 }: RecurringFormFieldsProps) {
   const kindCategories = form.kind === 'income' ? incomeCategories : categories
   return (
@@ -80,9 +83,9 @@ export function RecurringFormFields({
           id="recurring-amount"
           name="amount"
           type="number"
-          inputMode="decimal"
+          inputMode={amountInputMode(currency)}
           min="0"
-          step="0.01"
+          step={amountInputStep(currency, 'transaction')}
           autoComplete="off"
           placeholder="0.00"
           value={form.amount}
@@ -147,16 +150,13 @@ export function RecurringFormFields({
       </Field>
       <Field>
         <FieldLabel htmlFor="recurring-next">Next date</FieldLabel>
-        <Input
+        <DatePicker
           id="recurring-next"
-          name="nextDate"
-          type="date"
-          autoComplete="off"
           value={form.nextDate}
-          onChange={(event) =>
+          onChange={(nextDate) =>
             setForm((current) => ({
               ...current,
-              nextDate: event.target.value,
+              nextDate,
             }))
           }
         />

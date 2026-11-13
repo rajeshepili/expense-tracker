@@ -27,6 +27,7 @@ type ComposerFormModalProps = {
   submitDisabled?: boolean
   submitLabel?: string
   pendingLabel?: string
+  cancelLabel?: string
   /** Hide the primary submit button (Cancel only). */
   hideSubmit?: boolean
   submitVariant?: 'default' | 'destructive'
@@ -58,6 +59,7 @@ export function ComposerFormModal({
   submitDisabled = false,
   submitLabel = 'Save',
   pendingLabel = 'Saving…',
+  cancelLabel = 'Cancel',
   hideSubmit = false,
   submitVariant = 'default',
   error,
@@ -154,7 +156,7 @@ export function ComposerFormModal({
                 onClick={() => handleOpenChange(false)}
                 disabled={pending}
               >
-                Cancel
+                {cancelLabel}
               </Button>
               {hideSubmit ? null : (
                 <Button
