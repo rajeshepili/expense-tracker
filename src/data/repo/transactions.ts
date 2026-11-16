@@ -69,7 +69,9 @@ export async function listTransactions(
   filters: ListTransactionsFilters = {},
 ): Promise<LedgerTransaction[]> {
   return withDb(async (db) => {
-    const query = baseTransactionQuery(db)
+    const query = filters.q?.trim()
+      ? baseTransactionQuery(db, { withJoins: true })
+      : baseTransactionQuery(db, { withJoins: false })
     const filtered = applyTransactionFilters(query, {
       ...filters,
       accountId: filters.accountId ?? filters.paymentMethodId,
@@ -135,6 +137,7 @@ export async function createTransaction(input: TransactionInput) {
       .insert(transactions)
       .values(values)
       .returning({ id: transactions.id })
+    if (!row) throw new Error('Failed to create transaction')
     return row
   })
 }

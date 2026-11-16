@@ -1,12 +1,23 @@
+const isoDateFormatters = new Map<boolean, Intl.DateTimeFormat>()
+
+function isoDateFormatter(withYear: boolean): Intl.DateTimeFormat {
+  let fmt = isoDateFormatters.get(withYear)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      ...(withYear ? { year: 'numeric' as const } : {}),
+    })
+    isoDateFormatters.set(withYear, fmt)
+  }
+  return fmt
+}
+
 export function formatIsoDate(iso: string, withYear = false) {
   if (!iso) return '—'
   const date = new Date(`${iso}T12:00:00`)
   if (isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(withYear ? { year: 'numeric' as const } : {}),
-  }).format(date)
+  return isoDateFormatter(withYear).format(date)
 }
 
 export function todayIso() {
@@ -36,15 +47,12 @@ export function isIsoDate(value: string) {
 export function shiftYearMonth(yearMonth: string, deltaMonths: number) {
   if (!isYearMonth(yearMonth)) return yearMonth
   const [year, month] = yearMonth.split('-').map(Number)
+  if (year === undefined || month === undefined) return yearMonth
   const date = new Date(Date.UTC(year, month - 1 + deltaMonths, 1))
   return currentYearMonth(date)
 }
 
-/**
- * Inclusive start / exclusive end ISO dates bounding a `YYYY-MM` month or
- * `YYYY` year. Range predicates (`>=` / `<`) are sargable and use
- * idx_transactions_date, unlike `LIKE 'YYYY-MM%'` which forces a scan.
- */
+/** Inclusive start / exclusive end ISO dates for a `YYYY-MM` month. */
 export function yearMonthRange(yearMonth: string): {
   from: string
   to: string
@@ -57,13 +65,15 @@ export function yearRange(year: string): { from: string; to: string } {
   return { from: `${year}-01-01`, to: `${Number(year) + 1}-01-01` }
 }
 
+const yearMonthFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+})
+
 export function formatYearMonth(yearMonth: string) {
   const [year, month] = yearMonth.split('-').map(Number)
   if (!year || !month) return yearMonth
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(Date.UTC(year, month - 1, 1)))
+  return yearMonthFormatter.format(new Date(Date.UTC(year, month - 1, 1)))
 }
 
 export function compareIsoDate(a: string, b: string) {
@@ -82,6 +92,7 @@ export function defaultDateForMonth(
     return today
   }
   const [year, month] = yearMonth.split('-').map(Number)
+  if (year === undefined || month === undefined) return today
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return `${yearMonth}-${String(lastDay).padStart(2, '0')}`
 }

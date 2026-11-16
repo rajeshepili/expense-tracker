@@ -25,14 +25,17 @@ function localDateToIso(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+const captionFormatter = new Intl.DateTimeFormat(undefined, {
+  month: 'long',
+  year: 'numeric',
+})
+const weekdayNameFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'narrow',
+})
+
 const calendarFormatters = {
-  formatCaption: (date: Date) =>
-    new Intl.DateTimeFormat(undefined, {
-      month: 'long',
-      year: 'numeric',
-    }).format(date),
-  formatWeekdayName: (date: Date) =>
-    new Intl.DateTimeFormat(undefined, { weekday: 'narrow' }).format(date),
+  formatCaption: (date: Date) => captionFormatter.format(date),
+  formatWeekdayName: (date: Date) => weekdayNameFormatter.format(date),
 }
 
 const TriggerButton = forwardRef<

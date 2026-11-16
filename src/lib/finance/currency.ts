@@ -61,21 +61,30 @@ export function currencyLabel(code: string) {
   }
 }
 
-export const money = (amount: number, currency = 'USD') =>
-  new Intl.NumberFormat('en', { style: 'currency', currency }).format(amount)
+const moneyFormatterCache = new Map<string, Intl.NumberFormat>()
 
-export const percent = (value: number) =>
-  new Intl.NumberFormat('en', {
-    style: 'percent',
-    maximumFractionDigits: 0,
-  }).format(value)
+function moneyFormatter(currency: string): Intl.NumberFormat {
+  let fmt = moneyFormatterCache.get(currency)
+  if (!fmt) {
+    fmt = new Intl.NumberFormat('en', { style: 'currency', currency })
+    moneyFormatterCache.set(currency, fmt)
+  }
+  return fmt
+}
+
+export const money = (amount: number, currency = 'USD') =>
+  moneyFormatter(currency).format(amount)
+
+const percentFormatter = new Intl.NumberFormat('en', {
+  style: 'percent',
+  maximumFractionDigits: 0,
+})
+
+export const percent = (value: number) => percentFormatter.format(value)
 
 export function currencyFractionDigits(code: string): number {
   try {
-    const digits = new Intl.NumberFormat('en', {
-      style: 'currency',
-      currency: code,
-    }).resolvedOptions().maximumFractionDigits
+    const digits = moneyFormatter(code).resolvedOptions().maximumFractionDigits
     return typeof digits === 'number' ? digits : 2
   } catch {
     return 2

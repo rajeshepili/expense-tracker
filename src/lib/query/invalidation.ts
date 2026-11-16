@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { scheduleCheckpointWal } from '#/db/index'
+import { currentYearMonth } from '#/lib/finance'
 import { queryKeys } from './keys'
 
 export type InvalidateScope =
@@ -112,6 +113,10 @@ export async function invalidateAfter(
 
   if (touchOverview) {
     tasks.push(
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.overviewMonth(currentYearMonth()),
+        refetchType: 'active',
+      }),
       queryClient.invalidateQueries({
         queryKey: queryKeys.overview,
         refetchType: 'active',

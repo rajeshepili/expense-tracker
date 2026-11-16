@@ -32,7 +32,6 @@ export function buildTransactionFilters(
   const conditions: SQL[] = []
 
   if (filters.month && filters.month !== 'all' && isYearMonth(filters.month)) {
-    // Range predicate: sargable, uses idx_transactions_date (LIKE prefix scans).
     const { from, to } = yearMonthRange(filters.month)
     conditions.push(gte(transactions.transactionDate, from))
     conditions.push(lt(transactions.transactionDate, to))
@@ -50,14 +49,26 @@ export function buildTransactionFilters(
   const needle = filters.q?.trim().toLowerCase()
   if (needle) {
     const pattern = `%${needle}%`
-    conditions.push(
-      sql`(lower(${transactions.description}) like ${pattern} or lower(coalesce(${categories.name}, '')) like ${pattern} or lower(coalesce(${accounts.name}, '')) like ${pattern})`,
-    )
+    if (needle.length <= 2) {
+      conditions.push(sql`lower(${transactions.description}) like ${pattern}`)
+    } else {
+      conditions.push(
+        sql`(lower(${transactions.description}) like ${pattern} or lower(coalesce(${categories.name}, '')) like ${pattern} or lower(coalesce(${accounts.name}, '')) like ${pattern})`,
+      )
+    }
   }
   return conditions
 }
 
-export function baseTransactionQuery(db: Db) {
+export function baseTransactionQuery(db: Db, opts: { withJoins: false }): ReturnType<typeof buildTransactionQueryNoJoins>
+export function baseTransactionQuery(db: Db, opts?: { withJoins?: true }): ReturnType<typeof buildTransactionQueryWithJoins>
+export function baseTransactionQuery(db: Db, opts: { withJoins?: boolean } = {}) {
+  return opts.withJoins === false
+    ? buildTransactionQueryNoJoins(db)
+    : buildTransactionQueryWithJoins(db)
+}
+
+function buildTransactionQueryWithJoins(db: Db) {
   return db
     .select(transactionSelect)
     .from(transactions)
@@ -66,12 +77,22 @@ export function baseTransactionQuery(db: Db) {
     .orderBy(desc(transactions.transactionDate), desc(transactions.createdAt))
 }
 
-export function applyTransactionFilters(
-  query: ReturnType<typeof baseTransactionQuery>,
+function buildTransactionQueryNoJoins(db: Db) {
+  return db
+    .select(transactionSelect)
+    .from(transactions)
+    .orderBy(desc(transactions.transactionDate), desc(transactions.createdAt))
+}
+
+type WhereCapable = { where: (condition: SQL) => unknown }
+
+export function applyTransactionFilters<TQuery extends WhereCapable>(
+  query: TQuery,
   filters: TransactionFilterShape = {},
-) {
+): TQuery {
   const conditions = buildTransactionFilters(filters)
-  return conditions.length > 0 ? query.where(and(...conditions)) : query
+  if (conditions.length === 0) return query
+  return query.where(and(...conditions) as SQL) as TQuery
 }
 
 export function baseRecurringQuery(db: Db) {
