@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 /** Marketing composition needs VITE_SITE_MODE=marketing; app smoke uses app mode. */
-async function skipUnlessMarketing(page: import('@playwright/test').Page) {
+async function skipUnlessMarketing(page: Page) {
   await page.goto('/')
   const mode = await page.locator('html').getAttribute('data-site-mode')
   test.skip(mode !== 'marketing', 'Requires VITE_SITE_MODE=marketing')

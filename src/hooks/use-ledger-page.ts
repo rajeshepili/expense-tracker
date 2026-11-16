@@ -8,12 +8,15 @@ import type {
   TransactionType,
 } from '#/lib/types'
 import { getErrorMessage } from '#/lib/errors'
-import { currentYearMonth } from '#/lib/finance'
+import { currentYearMonth, todayIso } from '#/lib/finance'
+import { useStore } from '@tanstack/react-form'
+import { composerSubmitState, useAppForm } from '#/lib/form'
 import { readTransactionDefaults } from '#/lib/transaction-defaults'
 import { useLedgerList } from '#/lib/ledger-list'
 import { useLedgerFilters } from '#/lib/ledger-filters'
 import {
   useLedgerForm,
+  createLedgerDefaults,
   emptyLedgerForm,
   formFromTransaction,
   formFromTransferLeg,
@@ -28,6 +31,19 @@ type LedgerNavigate = (opts: {
   replace?: boolean
 }) => void
 
+function useLedgerAppForm(
+  onSubmit: (value: LedgerFormState) => Promise<void>,
+) {
+  return useAppForm({
+    defaultValues: emptyLedgerForm(),
+    onSubmit: async ({ value }) => {
+      await onSubmit(value)
+    },
+  })
+}
+
+type LedgerAppForm = ReturnType<typeof useLedgerAppForm>
+
 type UseLedgerPageArgs = {
   search: LedgerSearch
   navigate: LedgerNavigate
@@ -35,16 +51,21 @@ type UseLedgerPageArgs = {
 
 type LedgerPageLoading = { status: 'loading' }
 type LedgerPageError = { status: 'error'; message: string; retry: () => void }
-type LedgerPageReady = { status: 'ready' } & ReturnType<typeof useLedgerForm> &
+type LedgerPageReady = { status: 'ready' } & Omit<
+  ReturnType<typeof useLedgerForm>,
+  'submitForm'
+> &
   ReturnType<typeof useLedgerFilters> & {
     descriptionRef: React.RefObject<HTMLInputElement | null>
     editing: LedgerTransaction | null
     form: LedgerFormState
+    appForm: LedgerAppForm
     saveError: string | null
     composerOpen: boolean
-    setForm: Dispatch<SetStateAction<LedgerFormState>>
     openEdit: (row: LedgerTransaction) => void
-    bindOpenChange: (onClose?: () => void) => (open: boolean) => void
+    openCreateInContext: () => void
+    openDuplicate: (tx: LedgerTransaction) => void
+    bindOpenChange: ReturnType<typeof useComposer>['bindOpenChange']
     monthFilter: string | undefined
     categoryFilter: string | undefined
     methodFilter: string | undefined
@@ -73,6 +94,9 @@ type LedgerPageReady = { status: 'ready' } & ReturnType<typeof useLedgerForm> &
     deleting: LedgerTransaction | null
     setDeleting: (tx: LedgerTransaction | null) => void
     askDelete: (transaction: LedgerTransaction) => void
+    submitState: ReturnType<typeof composerSubmitState>
+    handleSubmit: () => void
+    commitQuery: () => void
   }
 
 export function useLedgerPage({
@@ -80,6 +104,8 @@ export function useLedgerPage({
   navigate,
 }: UseLedgerPageArgs): LedgerPageLoading | LedgerPageError | LedgerPageReady {
   const descriptionRef = useRef<HTMLInputElement>(null)
+  const lastSubmittedRef = useRef<LedgerFormState | null>(null)
+  const openGenerationRef = useRef(0)
 
   const {
     new: openNew,
@@ -95,43 +121,16 @@ export function useLedgerPage({
 
   const {
     editing,
-    form,
     saveError,
     composerOpen,
     setEditing,
-    setForm,
     setSaveError,
     setComposerOpen,
-    openEdit: openEditRow,
+    openEdit: openEditChrome,
+    openCreate: openCreateChrome,
     reset,
     bindOpenChange,
-  } = useComposer<LedgerFormState, LedgerTransaction>({
-    emptyForm: emptyLedgerForm,
-    formFromRow: formFromTransaction,
-  })
-
-  function openEdit(row: LedgerTransaction) {
-    if (row.type === 'transfer') {
-      void (async () => {
-        setSaveError(null)
-        try {
-          const next = await formFromTransferLeg(row)
-          setEditing(row)
-          setForm(next)
-          setComposerOpen(true)
-        } catch (error) {
-          setSaveError(getErrorMessage(error, 'Could not open transfer'))
-          setComposerOpen(true)
-        }
-      })()
-      return
-    }
-    openEditRow(row)
-  }
-
-  const setFormForReturn = setForm as (
-    fn: (current: LedgerFormState) => LedgerFormState,
-  ) => void
+  } = useComposer<LedgerTransaction>()
 
   const filterRef = useRef<'all' | TransactionType>('all')
   const queryRef = useRef('')
@@ -198,6 +197,21 @@ export function useLedgerPage({
     })
   }
 
+  const submitFormRef = useRef<
+    (value: LedgerFormState) => Promise<void>
+  >(async () => {})
+
+  const appForm = useLedgerAppForm(async (value) => {
+    await submitFormRef.current(value)
+  })
+
+  const form = useStore(appForm.store, (state) => state.values)
+  const formMeta = useStore(appForm.store, (state) => ({
+    isDirty: state.isDirty,
+    canSubmit: state.canSubmit,
+    isSubmitting: state.isSubmitting,
+  }))
+
   const filteredCategories = categories.filter((c) => {
     if (form.type === 'transfer') return false
     return form.type === 'income' ? c.type === 'income' : c.type === 'expense'
@@ -207,24 +221,86 @@ export function useLedgerPage({
     saveMutation,
     deleteMutation,
     transferMutation,
-    openCreateInContext,
-    openDuplicate,
     submitForm,
     isSubmitting,
   } = useLedgerForm({
     listQueryKey,
-    viewingMonth,
     filteredCategories,
     methods,
     settingsCurrency: currency,
     onFundOffer: setFundOffer,
     editing,
-    form,
-    setForm,
     setSaveError,
     setComposerOpen,
     reset,
+    lastSubmittedRef,
+    onRestoreForm: (values) => appForm.reset(values),
   })
+  submitFormRef.current = submitForm
+
+  const submitState = composerSubmitState({
+    ...formMeta,
+    mutationPending: saveMutation.isPending || transferMutation.isPending,
+  })
+
+  function openCreateInContext() {
+    openGenerationRef.current += 1
+    saveMutation.reset()
+    transferMutation.reset()
+    appForm.reset(createLedgerDefaults(methods, viewingMonth))
+    openCreateChrome()
+  }
+
+  function openEdit(row: LedgerTransaction) {
+    const generation = ++openGenerationRef.current
+    saveMutation.reset()
+    transferMutation.reset()
+    if (row.type === 'transfer') {
+      void (async () => {
+        setSaveError(null)
+        try {
+          const next = await formFromTransferLeg(row)
+          if (generation !== openGenerationRef.current) return
+          appForm.reset(next)
+          setEditing(row)
+          setComposerOpen(true)
+        } catch (error) {
+          if (generation !== openGenerationRef.current) return
+          setSaveError(getErrorMessage(error, 'Could not open transfer'))
+          setComposerOpen(true)
+        }
+      })()
+      return
+    }
+    appForm.reset(formFromTransaction(row))
+    openEditChrome(row)
+  }
+
+  function openDuplicate(tx: LedgerTransaction) {
+    const generation = ++openGenerationRef.current
+    saveMutation.reset()
+    transferMutation.reset()
+    if (tx.type === 'transfer') {
+      void (async () => {
+        const base = await formFromTransferLeg(tx)
+        if (generation !== openGenerationRef.current) return
+        appForm.reset({ ...base, date: todayIso() })
+        openCreateChrome()
+      })()
+      return
+    }
+    appForm.reset({
+      description: tx.description,
+      amount: String(tx.amount),
+      type: tx.type,
+      categoryId: tx.categoryId ?? '',
+      paymentMethodId: tx.paymentMethodId ?? '',
+      fromAccountId: '',
+      toAccountId: '',
+      date: todayIso(),
+    })
+    openCreateChrome()
+  }
 
   function askDelete(transaction: LedgerTransaction) {
     setDeleting(transaction)
@@ -238,23 +314,21 @@ export function useLedgerPage({
     return () => window.clearTimeout(timer)
   }, [query])
 
-  useEffect(() => {
+  const commitQueryToUrl = () => {
     const trimmed = query.trim()
-    const timer = window.setTimeout(() => {
-      if ((qParam ?? '') === trimmed) return
-      navigate({
-        search: (prev: LedgerSearch) => {
-          const { q: _q, ...rest } = prev
-          return trimmed ? { ...rest, q: trimmed } : rest
-        },
-        replace: true,
-      })
-    }, 300)
-    return () => window.clearTimeout(timer)
-  }, [query, qParam, navigate])
+    if ((qParam ?? '') === trimmed) return
+    navigate({
+      search: (prev: LedgerSearch) => {
+        const { q: _q, ...rest } = prev
+        return trimmed ? { ...rest, q: trimmed } : rest
+      },
+      replace: true,
+    })
+  }
+  const commitQueryToUrlRef = useRef(commitQueryToUrl)
+  commitQueryToUrlRef.current = commitQueryToUrl
+  const commitQuery = () => commitQueryToUrlRef.current()
 
-  // Deep-link open (?new / ?edit): wait for the motion gate so the composer
-  // doesn't animate during a page slide, then open and strip the URL params.
   useEffect(() => {
     const row = editId
       ? rows.find((transaction) => transaction.id === editId)
@@ -276,6 +350,7 @@ export function useLedgerPage({
     }
   }, [openNew, editId, rows])
 
+  // Prefills after open — reset so they stay the dirty baseline.
   useEffect(() => {
     if (!composerOpen || editing || form.type === 'transfer') return
     if (
@@ -283,12 +358,15 @@ export function useLedgerPage({
       filteredCategories.some((c) => c.id === form.categoryId)
     )
       return
-    const preferred = readTransactionDefaults().categoryIdByType[form.type]
+    const preferred =
+      form.type === 'expense' || form.type === 'income'
+        ? readTransactionDefaults().categoryIdByType[form.type]
+        : undefined
     const next =
       filteredCategories.find((c) => c.id === preferred) ??
       filteredCategories[0]
     if (next) {
-      setForm((current) => ({ ...current, categoryId: next.id }))
+      appForm.reset({ ...appForm.state.values, categoryId: next.id })
     }
   }, [
     composerOpen,
@@ -296,16 +374,15 @@ export function useLedgerPage({
     form.categoryId,
     form.type,
     filteredCategories,
-    setForm,
   ])
 
   useEffect(() => {
     if (!composerOpen || editing || form.type === 'transfer') return
     if (methods.length !== 1) return
-    const sole = methods[0].id
-    if (form.paymentMethodId === sole) return
-    setForm((current) => ({ ...current, paymentMethodId: sole }))
-  }, [composerOpen, editing, form.type, form.paymentMethodId, methods, setForm])
+    const sole = methods[0]?.id
+    if (!sole || form.paymentMethodId === sole) return
+    appForm.reset({ ...appForm.state.values, paymentMethodId: sole })
+  }, [composerOpen, editing, form.type, form.paymentMethodId, methods])
 
   useEffect(() => {
     if (!composerOpen) return
@@ -350,9 +427,9 @@ export function useLedgerPage({
     setFundOffer,
     editing,
     form,
+    appForm,
     saveError,
     composerOpen,
-    setForm,
     openEdit,
     bindOpenChange,
     monthFilter,
@@ -379,7 +456,6 @@ export function useLedgerPage({
     openDuplicate,
     goMonth: (month: string) => {
       if (!motion.can('navigate')) return
-      // Ledger no longer supports unbounded "all months".
       const next = month === 'all' ? currentYearMonth() : month
       const current = monthFilter ?? currentYearMonth()
       const direction = resolveMonthDirection(current, next)
@@ -425,19 +501,27 @@ export function useLedgerPage({
       }),
     setType: (type: TransactionType) => {
       const defaults = readTransactionDefaults()
-      const sole = methods.length === 1 ? methods[0].id : null
-      setFormForReturn((current) => ({
-        ...current,
-        type,
-        categoryId:
-          type === 'transfer' ? '' : (defaults.categoryIdByType[type] ?? ''),
-        fromAccountId: type === 'transfer' ? current.fromAccountId : '',
-        toAccountId: type === 'transfer' ? current.toAccountId : '',
-        paymentMethodId:
-          type === 'transfer' ? '' : current.paymentMethodId || sole || '',
-      }))
+      const sole = methods.length === 1 ? (methods[0]?.id ?? null) : null
+      const current = appForm.state.values
+      appForm.setFieldValue('type', type)
+      appForm.setFieldValue(
+        'categoryId',
+        type === 'transfer' ? '' : (defaults.categoryIdByType[type] ?? ''),
+      )
+      if (type !== 'transfer') {
+        appForm.setFieldValue('fromAccountId', '')
+        appForm.setFieldValue('toAccountId', '')
+        appForm.setFieldValue(
+          'paymentMethodId',
+          current.paymentMethodId || sole || '',
+        )
+      } else {
+        appForm.setFieldValue('paymentMethodId', '')
+      }
     },
-    submitForm,
+    submitState,
+    handleSubmit: () => void appForm.handleSubmit(),
+    commitQuery,
     askDelete,
     deleting,
     setDeleting,

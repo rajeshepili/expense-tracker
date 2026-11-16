@@ -1,24 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
-import { Field, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
+import { FieldGroup } from '#/components/ui/field'
 import { listSavingsGoals, recordSavingsContribution } from '#/data/repository'
 import { getErrorMessage } from '#/lib/errors'
-import {
-  amountInputMode,
-  amountInputStep,
-  money,
-  parsePositiveAmount,
-} from '#/lib/finance'
+import { money } from '#/lib/finance'
+import { composerSubmitState, useAppForm } from '#/lib/form'
 import {
   afterSavingsWrite,
   invalidateAfter,
@@ -31,6 +18,12 @@ import {
   rankOpenSavingsGoals,
 } from '#/lib/savings'
 import type { RankedSavingsGoal } from '#/lib/savings'
+import {
+  emptyFundGoalForm,
+  toFundGoalVars
+  
+} from '#/lib/savings-form'
+import type {FundGoalMutationVars} from '#/lib/savings-form';
 import type { SavingsGoalRow } from '#/lib/types'
 
 export type FundGoalOffer = {
@@ -38,12 +31,6 @@ export type FundGoalOffer = {
   categoryId: string
   currency: string
   description: string
-}
-
-type FundVars = {
-  goalId: string
-  amount: number
-  remaining: number
 }
 
 function offerKey(offer: FundGoalOffer) {
@@ -62,10 +49,11 @@ export function FundGoalModal({
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const [goalId, setGoalId] = useState<string | null>(null)
-  const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
   const seededOfferKey = useRef<string | null>(null)
+  const rankedRef = useRef<RankedSavingsGoal[]>([])
+  const offerRef = useRef(offer)
+  offerRef.current = offer
 
   const goalsQuery = useQuery({
     queryKey: queryKeys.savingsGoals,
@@ -79,54 +67,14 @@ export function FundGoalModal({
       offer ? rankOpenSavingsGoals(goalsQuery.data ?? [], categoryId) : [],
     [goalsQuery.data, offer, categoryId],
   )
-
-  const selected = useMemo(() => {
-    if (ranked.length === 0) return null
-    if (goalId) return findRankedGoal(ranked, goalId) ?? ranked[0]
-    return ranked[0]
-  }, [ranked, goalId])
-
-  const open = Boolean(offer) && ranked.length > 0
-  const currency = offer?.currency ?? 'USD'
-  const topRanked = ranked[0] ?? null
-  const currentOfferKey = offer ? offerKey(offer) : null
-
-  useEffect(() => {
-    if (!offer || !currentOfferKey) {
-      seededOfferKey.current = null
-      setGoalId(null)
-      setAmount('')
-      setError(null)
-      return
-    }
-
-    if (!topRanked) {
-      if (!goalsQuery.isPending && !goalsQuery.isFetching) {
-        onOpenChange(false)
-      }
-      return
-    }
-
-    if (seededOfferKey.current === currentOfferKey) return
-    seededOfferKey.current = currentOfferKey
-    setGoalId(topRanked.goal.id)
-    setAmount(amountForRanked(offer.amount, topRanked))
-    setError(null)
-  }, [
-    offer,
-    currentOfferKey,
-    topRanked,
-    goalsQuery.isPending,
-    goalsQuery.isFetching,
-    onOpenChange,
-  ])
+  rankedRef.current = ranked
 
   const fundMutation = useMutation({
-    mutationFn: async ({ goalId: id, amount: value, remaining }: FundVars) => {
-      if (exceedsRemaining(value, remaining)) {
+    mutationFn: async (vars: FundGoalMutationVars) => {
+      if (exceedsRemaining(vars.amount, vars.remaining)) {
         throw new Error('Amount is more than this goal still needs')
       }
-      return recordSavingsContribution(id, value)
+      return recordSavingsContribution(vars.goalId, vars.amount)
     },
     onSuccess: async (result, vars) => {
       queryClient.setQueryData<SavingsGoalRow[]>(
@@ -146,111 +94,194 @@ export function FundGoalModal({
     },
   })
 
-  function selectGoal(nextId: string) {
-    setGoalId(nextId)
-    setError(null)
-    if (!offer) return
-    const item = findRankedGoal(ranked, nextId)
-    if (item) setAmount(amountForRanked(offer.amount, item))
-  }
+  const form = useAppForm({
+    defaultValues: emptyFundGoalForm(),
+    onSubmit: async ({ value }) => {
+      if (fundMutation.isPending) return
+      setError(null)
+      const selected =
+        findRankedGoal(rankedRef.current, value.goalId) ??
+        rankedRef.current[0] ??
+        null
+      if (!selected) {
+        setError('Choose a savings goal')
+        return
+      }
+      try {
+        const vars = toFundGoalVars(value, selected.remaining)
+        await fundMutation.mutateAsync(vars)
+        form.reset(emptyFundGoalForm())
+      } catch (err) {
+        setError(getErrorMessage(err, 'Could not add to goal'))
+      }
+    },
+  })
 
-  function submit() {
-    if (!selected) {
-      setError('Choose a savings goal')
+  const open = Boolean(offer) && ranked.length > 0
+  const currency = offer?.currency ?? 'USD'
+  const topRanked = ranked[0] ?? null
+  const currentOfferKey = offer ? offerKey(offer) : null
+
+  useEffect(() => {
+    if (!offer || !currentOfferKey) {
+      seededOfferKey.current = null
+      form.reset(emptyFundGoalForm())
+      setError(null)
       return
     }
-    let value: number
-    try {
-      value = parsePositiveAmount(amount)
-    } catch (err) {
-      setError(getErrorMessage(err, 'Enter an amount greater than 0'))
+
+    if (!topRanked) {
+      if (!goalsQuery.isPending && !goalsQuery.isFetching) {
+        onOpenChange(false)
+      }
       return
     }
-    if (exceedsRemaining(value, selected.remaining)) {
-      setError('Amount is more than this goal still needs')
-      return
-    }
-    fundMutation.mutate({
-      goalId: selected.goal.id,
-      amount: value,
-      remaining: selected.remaining,
+
+    if (seededOfferKey.current === currentOfferKey) return
+    seededOfferKey.current = currentOfferKey
+    fundMutation.reset()
+    form.reset({
+      goalId: topRanked.goal.id,
+      amount: amountForRanked(offer.amount, topRanked),
     })
-  }
+    setError(null)
+  }, [
+    offer,
+    currentOfferKey,
+    topRanked,
+    goalsQuery.isPending,
+    goalsQuery.isFetching,
+    onOpenChange,
+  ])
+
+  const goalOptions = useMemo(
+    () =>
+      ranked.map(({ goal, remaining, categoryMatch }) => ({
+        value: goal.id,
+        label: `${goal.name}${categoryMatch ? ' · matching category' : ''} · ${money(remaining, currency)} left`,
+      })),
+    [ranked, currency],
+  )
 
   return (
-    <ComposerFormModal
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          fundMutation.reset()
-          setError(null)
-          seededOfferKey.current = null
-        }
-        onOpenChange(next)
-      }}
-      title="Add income to a savings goal?"
-      description={
-        offer
-          ? `You just recorded ${money(offer.amount, offer.currency)}${
-              offer.description ? ` for “${offer.description}”` : ''
-            }. Put some of it toward a goal.`
-          : 'Put some of this income toward a goal.'
+    <form.Subscribe
+      selector={(state) =>
+        [
+          state.canSubmit,
+          state.isSubmitting,
+          state.values.goalId,
+        ] as const
       }
-      pending={fundMutation.isPending}
-      submitDisabled={!selected}
-      submitLabel="Add to goal"
-      pendingLabel="Adding…"
-      cancelLabel="Skip"
-      error={error}
-      onSubmit={submit}
     >
-      <div className="grid gap-3 py-1">
-        <Field>
-          <FieldLabel htmlFor="fund-goal">Goal</FieldLabel>
-          <Select value={selected?.goal.id ?? ''} onValueChange={selectGoal}>
-            <SelectTrigger
-              id="fund-goal"
-              className="min-h-11 w-full md:min-h-9"
-            >
-              <SelectValue placeholder="Choose goal" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {ranked.map(({ goal, remaining, categoryMatch }) => (
-                  <SelectItem key={goal.id} value={goal.id}>
-                    {goal.name}
-                    {categoryMatch ? ' · matching category' : ''} ·{' '}
-                    {money(remaining, currency)} left
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="fund-amount">Amount</FieldLabel>
-          <Input
-            id="fund-amount"
-            type="number"
-            inputMode={amountInputMode(currency)}
-            min="0.01"
-            step={amountInputStep(currency, 'contribution')}
-            className="min-h-11 md:min-h-9"
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value)
-              setError(null)
+      {([canSubmit, isSubmitting, goalId]) => {
+        const selected =
+          ranked.length === 0
+            ? null
+            : goalId
+              ? (findRankedGoal(ranked, goalId) ?? ranked[0])
+              : ranked[0]
+        const submit = composerSubmitState({
+          // Action modal: prefilled amount is valid to submit without edits.
+          isDirty: true,
+          canSubmit,
+          isSubmitting,
+          mutationPending: fundMutation.isPending,
+        })
+        return (
+          <ComposerFormModal
+            open={open}
+            onOpenChange={(next) => {
+              if (!next) {
+                if (fundMutation.isPending || isSubmitting) return
+                fundMutation.reset()
+                setError(null)
+                seededOfferKey.current = null
+                form.reset(emptyFundGoalForm())
+              }
+              onOpenChange(next)
             }}
-          />
-        </Field>
-        {selected ? (
-          <p className="text-xs text-muted-foreground">
-            {money(selected.goal.currentAmount, currency)} of{' '}
-            {money(selected.goal.targetAmount, currency)} saved
-            {selected.goal.category ? ` · ${selected.goal.category}` : ''}.
-          </p>
-        ) : null}
-      </div>
-    </ComposerFormModal>
+            title="Add income to a savings goal?"
+            description={
+              offer
+                ? `You just recorded ${money(offer.amount, offer.currency)}${
+                    offer.description ? ` for “${offer.description}”` : ''
+                  }. Put some of it toward a goal.`
+                : 'Put some of this income toward a goal.'
+            }
+            pending={submit.pending}
+            submitDisabled={submit.submitDisabled || !selected}
+            submitLabel="Add to goal"
+            pendingLabel="Adding…"
+            cancelLabel="Skip"
+            error={error}
+            onSubmit={() => void form.handleSubmit()}
+          >
+            <FieldGroup className="gap-3 py-1">
+              <form.AppField
+                name="goalId"
+                listeners={{
+                  onChange: ({ value }) => {
+                    const currentOffer = offerRef.current
+                    if (!currentOffer) return
+                    const item = findRankedGoal(rankedRef.current, value)
+                    if (item) {
+                      form.setFieldValue(
+                        'amount',
+                        amountForRanked(currentOffer.amount, item),
+                      )
+                    }
+                    setError(null)
+                  },
+                }}
+              >
+                {(field) => (
+                  <field.SelectField
+                    label="Goal"
+                    id="fund-goal"
+                    className="min-h-11 w-full md:min-h-9"
+                    options={goalOptions}
+                    placeholder="Choose goal"
+                  />
+                )}
+              </form.AppField>
+              <form.AppField
+                name="amount"
+                validators={{
+                  onChange: ({ value }) => {
+                    const trimmed = value.trim()
+                    if (!trimmed) return 'Enter an amount greater than 0'
+                    const n = Number(trimmed)
+                    if (!Number.isFinite(n) || n <= 0) {
+                      return 'Enter an amount greater than 0'
+                    }
+                    return undefined
+                  },
+                }}
+              >
+                {(field) => (
+                  <field.AmountField
+                    label="Amount"
+                    id="fund-amount"
+                    currency={currency}
+                    kind="contribution"
+                    className="min-h-11 md:min-h-9"
+                  />
+                )}
+              </form.AppField>
+              {selected ? (
+                <p className="text-xs text-muted-foreground">
+                  {money(selected.goal.currentAmount, currency)} of{' '}
+                  {money(selected.goal.targetAmount, currency)} saved
+                  {selected.goal.category
+                    ? ` · ${selected.goal.category}`
+                    : ''}
+                  .
+                </p>
+              ) : null}
+            </FieldGroup>
+          </ComposerFormModal>
+        )
+      }}
+    </form.Subscribe>
   )
 }

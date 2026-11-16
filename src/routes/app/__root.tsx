@@ -140,10 +140,12 @@ const DevtoolsLazy = import.meta.env.DEV
         { TanStackDevtools },
         { TanStackRouterDevtoolsPanel },
         queryDevtools,
+        { formDevtoolsPlugin },
       ] = await Promise.all([
         import('@tanstack/react-devtools'),
         import('@tanstack/react-router-devtools'),
         import('../../integrations/tanstack-query/devtools'),
+        import('@tanstack/react-form-devtools'),
       ])
       return {
         default: function Devtools() {
@@ -156,6 +158,7 @@ const DevtoolsLazy = import.meta.env.DEV
                   render: <TanStackRouterDevtoolsPanel />,
                 },
                 queryDevtools.default,
+                formDevtoolsPlugin(),
               ]}
             />
           )

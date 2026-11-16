@@ -13,10 +13,8 @@ import type { AccountType, CategoryType } from '#/lib/types'
 import { clearFromMktParam, fromMarketingHandoff, stepMeta } from './shared'
 import type { WizardStep } from './shared'
 import { AccountStep } from './steps/account'
-import {
-  CategoriesStep,
-  type CustomOnboardingCategory,
-} from './steps/categories'
+import { CategoriesStep } from './steps/categories'
+import type { CustomOnboardingCategory } from './steps/categories'
 import { MoneyStep } from './steps/money'
 import { WelcomeStep } from './steps/welcome'
 

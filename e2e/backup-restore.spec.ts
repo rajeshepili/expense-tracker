@@ -2,10 +2,9 @@ import { expect, test } from '@playwright/test'
 import {
   addLedgerExpense,
   completeOnboarding,
-  deleteFromDetailSheet,
   exportBackupToFile,
   goToNav,
-  openRowDetail,
+  openRowActions,
   restoreBackupFromFile,
   tableCell,
   writeTempFile,

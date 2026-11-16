@@ -44,40 +44,46 @@ export {
   transferBadgeClass,
 }
 
+export function createLedgerDefaults(
+  methods: { id: string }[],
+  viewingMonth: string | null,
+): LedgerFormState {
+  const sole = soleAccountId(methods)
+  return {
+    ...emptyLedgerForm(),
+    date: defaultDateForMonth(viewingMonth ?? undefined),
+    paymentMethodId: sole ?? '',
+  }
+}
+
 interface UseLedgerFormArgs {
   listQueryKey: ReturnType<typeof queryKeys.transactionsList>
-  viewingMonth: string | null
   filteredCategories: { id: string; name: string }[]
   methods: { id: string; name: string }[]
   settingsCurrency: string
   onFundOffer: (offer: FundGoalOffer) => void
   editing: LedgerTransaction | null
-  form: LedgerFormState
-  setForm: (fn: (current: LedgerFormState) => LedgerFormState) => void
   setSaveError: (error: string | null) => void
   setComposerOpen: (open: boolean) => void
   reset: () => void
+  lastSubmittedRef: React.RefObject<LedgerFormState | null>
+  onRestoreForm: (values: LedgerFormState) => void
 }
 
 export function useLedgerForm({
   listQueryKey,
-  viewingMonth,
   filteredCategories,
   methods,
   settingsCurrency,
   onFundOffer,
   editing,
-  form,
-  setForm,
   setSaveError,
   setComposerOpen,
   reset,
+  lastSubmittedRef,
+  onRestoreForm,
 }: UseLedgerFormArgs) {
   const queryClient = useQueryClient()
-  // Submit reads latest values — avoids stale closures if the composer’s
-  // onSubmit identity lags a controlled-input keystroke behind.
-  const formRef = useRef(form)
-  formRef.current = form
   const editingRef = useRef(editing)
   editingRef.current = editing
 
@@ -187,7 +193,13 @@ export function useLedgerForm({
     onError: makeMutationErrorHandler(
       setSaveError,
       'Could not save transaction',
-      { reopenDialog: () => setComposerOpen(true) },
+      {
+        reopenDialog: () => {
+          const draft = lastSubmittedRef.current
+          if (draft) onRestoreForm(draft)
+          setComposerOpen(true)
+        },
+      },
     ),
   })
 
@@ -244,49 +256,17 @@ export function useLedgerForm({
       reset()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save transfer', {
-      reopenDialog: () => setComposerOpen(true),
+      reopenDialog: () => {
+        const draft = lastSubmittedRef.current
+        if (draft) onRestoreForm(draft)
+        setComposerOpen(true)
+      },
     }),
   })
 
-  function openCreateInContext() {
-    reset()
-    const sole = soleAccountId(methods)
-    setForm((current) => ({
-      ...current,
-      date: defaultDateForMonth(viewingMonth ?? undefined),
-      paymentMethodId: sole ?? current.paymentMethodId,
-    }))
-    setComposerOpen(true)
-  }
-
-  function openDuplicate(tx: LedgerTransaction) {
-    reset()
-    if (tx.type === 'transfer') {
-      void (async () => {
-        const base = await formFromTransferLeg(tx)
-        setForm(() => ({
-          ...base,
-          date: todayIso(),
-        }))
-        setComposerOpen(true)
-      })()
-      return
-    }
-    setForm(() => ({
-      description: tx.description,
-      amount: String(tx.amount),
-      type: tx.type,
-      categoryId: tx.categoryId ?? '',
-      paymentMethodId: tx.paymentMethodId ?? '',
-      fromAccountId: '',
-      toAccountId: '',
-      date: todayIso(),
-    }))
-    setComposerOpen(true)
-  }
-
-  function submitForm() {
-    const current = formRef.current
+  async function submitForm(current: LedgerFormState) {
+    if (saveMutation.isPending || transferMutation.isPending) return
+    lastSubmittedRef.current = current
     const editingRow = editingRef.current
     let amount: number
     try {
@@ -307,7 +287,7 @@ export function useLedgerForm({
         setSaveError('Choose two different accounts')
         return
       }
-      transferMutation.mutate({
+      await transferMutation.mutateAsync({
         editingId: editingRow?.id ?? null,
         fromAccountId: current.fromAccountId,
         toAccountId: current.toAccountId,
@@ -330,7 +310,7 @@ export function useLedgerForm({
       (item) => item.id === current.categoryId,
     )
     const method = methods.find((item) => item.id === current.paymentMethodId)
-    saveMutation.mutate({
+    await saveMutation.mutateAsync({
       editingId: editingRow?.id ?? null,
       description: current.description.trim(),
       amount,
@@ -352,8 +332,6 @@ export function useLedgerForm({
     saveMutation,
     deleteMutation,
     transferMutation,
-    openCreateInContext,
-    openDuplicate,
     submitForm,
     isSubmitting,
   }

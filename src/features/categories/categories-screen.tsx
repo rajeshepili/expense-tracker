@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { ConfirmDeleteDialog } from '#/features/shared/confirm-delete-dialog'
@@ -33,16 +33,27 @@ import {
   listCategoriesWithUsage,
   updateCategory,
 } from '#/data/repository'
-import { formatQueryError, makeMutationErrorHandler } from '#/lib/errors'
+import {
+  formatQueryError,
+  getErrorMessage,
+  makeMutationErrorHandler,
+} from '#/lib/errors'
 import { useComposer } from '#/hooks/use-composer'
+import { composerSubmitState, useAppForm } from '#/lib/form'
 import {
   afterCategoryWrite,
   invalidateAfter,
 } from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
+import { isCategoryType } from '#/lib/types'
 import type { CategoryRow, CategoryType } from '#/lib/types'
-import { emptyForm, formFromRow } from './category-form'
-import type { CategoryFormState } from './category-form'
+import {
+  emptyForm,
+  formFromRow,
+  toCategoryVars
+  
+} from './category-form'
+import type {CategoryMutationVars} from './category-form';
 
 export function CategoriesScreen() {
   const queryClient = useQueryClient()
@@ -51,16 +62,16 @@ export function CategoriesScreen() {
   const [replacementId, setReplacementId] = useState('')
   const {
     editing,
-    form,
     composerOpen,
     saveError,
-    setForm,
     setSaveError,
     openCreate,
     openEdit,
     reset,
     bindOpenChange,
-  } = useComposer<CategoryFormState, CategoryRow>({ emptyForm, formFromRow })
+  } = useComposer<CategoryRow>()
+  const editingRef = useRef(editing)
+  editingRef.current = editing
 
   const categoriesQuery = useQuery({
     queryKey: queryKeys.categoriesUsage,
@@ -68,19 +79,36 @@ export function CategoriesScreen() {
   })
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!form.name.trim()) throw new Error('Enter a category name')
-      if (editing) {
-        await updateCategory(editing.id, form)
+    mutationFn: async (vars: CategoryMutationVars) => {
+      if (vars.editingId) {
+        await updateCategory(vars.editingId, {
+          name: vars.name,
+          type: vars.type,
+        })
       } else {
-        await createCategory(form)
+        await createCategory({ name: vars.name, type: vars.type })
       }
     },
     onSuccess: async () => {
       await invalidateAfter(queryClient, afterCategoryWrite)
-      reset()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save category'),
+  })
+
+  const form = useAppForm({
+    defaultValues: emptyForm(),
+    onSubmit: async ({ value }) => {
+      if (saveMutation.isPending) return
+      setSaveError(null)
+      try {
+        const vars = toCategoryVars(value, editingRef.current?.id ?? null)
+        await saveMutation.mutateAsync(vars)
+        form.reset(emptyForm())
+        reset()
+      } catch (error) {
+        setSaveError(getErrorMessage(error, 'Could not save category'))
+      }
+    },
   })
 
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -128,6 +156,18 @@ export function CategoriesScreen() {
     ? deleting.transactionCount + deleting.recurringCount > 0
     : false
 
+  function handleOpenCreate() {
+    saveMutation.reset()
+    form.reset(emptyForm())
+    openCreate()
+  }
+
+  function handleOpenEdit(row: CategoryRow) {
+    saveMutation.reset()
+    form.reset(formFromRow(row))
+    openEdit(row)
+  }
+
   function openDelete(row: CategoryRow) {
     setDeleting(row)
     setReplacementId('')
@@ -154,27 +194,53 @@ export function CategoriesScreen() {
         title="Categories"
         description="Organize income and expenses."
         actions={
-          <ComposerFormModal
-            open={composerOpen}
-            onOpenChange={bindOpenChange(() => saveMutation.reset())}
-            trigger={
-              <Button size="sm" onClick={openCreate}>
-                <Plus data-icon="inline-start" />
-                <span className="md:hidden">Add</span>
-                <span className="hidden md:inline">Add category</span>
-              </Button>
+          <form.Subscribe
+            selector={(state) =>
+              [
+                state.isDirty,
+                state.canSubmit,
+                state.isSubmitting,
+              ] as const
             }
-            title={editing ? 'Edit category' : 'Add category'}
-            description="Used in Ledger and Recurring."
-            pending={saveMutation.isPending}
-            error={saveError}
-            onSubmit={() => {
-              setSaveError(null)
-              saveMutation.mutate()
-            }}
           >
-            <CategoryComposerFields form={form} onChange={setForm} />
-          </ComposerFormModal>
+            {([isDirty, canSubmit, isSubmitting]) => {
+              const submit = composerSubmitState({
+                isDirty,
+                canSubmit,
+                isSubmitting,
+                mutationPending: saveMutation.isPending,
+              })
+              return (
+                <ComposerFormModal
+                  open={composerOpen}
+                  onOpenChange={bindOpenChange(() => saveMutation.reset(), {
+                    blockWhilePending: () =>
+                      saveMutation.isPending || isSubmitting,
+                  })}
+                  trigger={
+                    <Button size="sm" onClick={handleOpenCreate}>
+                      <Plus data-icon="inline-start" />
+                      <span className="md:hidden">Add</span>
+                      <span className="hidden md:inline">Add category</span>
+                    </Button>
+                  }
+                  title={editing ? 'Edit category' : 'Add category'}
+                  description="Used in Ledger and Recurring."
+                  pending={submit.pending}
+                  submitDisabled={submit.submitDisabled}
+                  submitTitle={submit.submitTitle}
+                  error={saveError}
+                  onSubmit={() => void form.handleSubmit()}
+                >
+                  <CategoryComposerFields
+                    form={form}
+                    idPrefix="category"
+                    typeDisabled={false}
+                  />
+                </ComposerFormModal>
+              )
+            }}
+          </form.Subscribe>
         }
       />
 
@@ -188,7 +254,9 @@ export function CategoriesScreen() {
         <CardContent className="flex flex-col gap-3 px-3 py-3 md:gap-4 md:px-4 md:py-4">
           <Tabs
             value={filter}
-            onValueChange={(value) => setFilter(value as 'all' | CategoryType)}
+            onValueChange={(value) => {
+              if (value === 'all' || isCategoryType(value)) setFilter(value)
+            }}
             className="shrink-0"
           >
             <TabsList className="w-full sm:w-auto">
@@ -208,8 +276,8 @@ export function CategoriesScreen() {
             rows={rows}
             filter={filter}
             totalCount={(categoriesQuery.data ?? []).length}
-            onCreate={openCreate}
-            onEdit={openEdit}
+            onCreate={handleOpenCreate}
+            onEdit={handleOpenEdit}
             onDelete={openDelete}
           />
         </CardContent>

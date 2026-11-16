@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Kbd } from '#/components/ui/kbd'
@@ -21,34 +21,36 @@ import {
   partitionRecurringForMonth,
   percent,
 } from '#/lib/finance'
+import { composerSubmitState, useAppForm } from '#/lib/form'
+import { getErrorMessage } from '#/lib/errors'
 import { motion } from '#/lib/motion'
-import type { RecurringFormState } from '#/lib/recurring-form'
 import type { RecurringExpenseRow } from '#/lib/types'
 import { useRecurringList } from '#/lib/recurring-list'
 import {
   emptyRecurringForm,
   formFromRecurringRow,
-  useRecurringForm,
+  toRecurringVars,
+  useRecurringMutations,
 } from '#/lib/recurring-form'
 
 export function RecurringScreen() {
   const recorder = useRecordRecurring()
   const [deleting, setDeleting] = useState<RecurringExpenseRow | null>(null)
   const [detailId, setDetailId] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
 
   const {
     editing,
-    form,
     composerOpen,
-    setForm,
+    saveError,
+    setSaveError,
     setComposerOpen,
+    openCreate: openCreateChrome,
+    openEdit: openEditChrome,
     reset,
     bindOpenChange,
-  } = useComposer<RecurringFormState, RecurringExpenseRow>({
-    emptyForm: emptyRecurringForm,
-    formFromRow: formFromRecurringRow,
-  })
+  } = useComposer<RecurringExpenseRow>()
+  const editingRef = useRef(editing)
+  editingRef.current = editing
 
   const {
     items,
@@ -63,19 +65,46 @@ export function RecurringScreen() {
     retry,
   } = useRecurringList()
 
-  const { saveMutation, toggleMutation, deleteMutation, openCreate, openEdit } =
-    useRecurringForm({
-      onClose: reset,
-      editing,
-      form,
-      setForm,
-      setComposerOpen,
-      reset,
+  const { saveMutation, toggleMutation, deleteMutation } =
+    useRecurringMutations({
       setSaveError,
+      setComposerOpen,
       setDeleting,
       deleting,
-      accounts,
+      onClose: reset,
     })
+
+  const form = useAppForm({
+    defaultValues: emptyRecurringForm(),
+    onSubmit: async ({ value }) => {
+      if (saveMutation.isPending) return
+      setSaveError(null)
+      try {
+        const vars = toRecurringVars(
+          value,
+          editingRef.current?.id ?? null,
+          editingRef.current?.active,
+        )
+        await saveMutation.mutateAsync(vars)
+        form.reset(emptyRecurringForm(accounts))
+        reset()
+      } catch (error) {
+        setSaveError(getErrorMessage(error, 'Could not save'))
+      }
+    },
+  })
+
+  function openCreate() {
+    saveMutation.reset()
+    form.reset(emptyRecurringForm(accounts))
+    openCreateChrome()
+  }
+
+  function openEdit(row: RecurringExpenseRow) {
+    saveMutation.reset()
+    form.reset(formFromRecurringRow(row))
+    openEditChrome(row)
+  }
 
   const monthlyTotal = useMemo(
     () =>
@@ -131,34 +160,60 @@ export function RecurringScreen() {
         title="Bills"
         description="Due this month, plus later and paused bills."
         actions={
-          <ComposerFormModal
-            open={composerOpen}
-            onOpenChange={bindOpenChange(() => saveMutation.reset())}
-            trigger={
-              <Button size="sm" onClick={openCreate}>
-                <Plus data-icon="inline-start" />
-                <span className="md:hidden">Add</span>
-                <span className="hidden md:inline">Add bill</span>
-                <Kbd primary className="ml-1.5">
-                  N
-                </Kbd>
-              </Button>
+          <form.Subscribe
+            selector={(state) =>
+              [
+                state.isDirty,
+                state.canSubmit,
+                state.isSubmitting,
+              ] as const
             }
-            title={editing ? 'Edit recurring expense' : 'Add recurring expense'}
-            description="Saved on this device."
-            pending={saveMutation.isPending}
-            error={saveError}
-            onSubmit={() => saveMutation.mutate()}
           >
-            <RecurringFormFields
-              form={form}
-              setForm={setForm}
-              categories={expenseCategories}
-              incomeCategories={incomeCategories}
-              accounts={accounts}
-              currency={currency}
-            />
-          </ComposerFormModal>
+            {([isDirty, canSubmit, isSubmitting]) => {
+              const submit = composerSubmitState({
+                isDirty,
+                canSubmit,
+                isSubmitting,
+                mutationPending: saveMutation.isPending,
+              })
+              return (
+                <ComposerFormModal
+                  open={composerOpen}
+                  onOpenChange={bindOpenChange(() => saveMutation.reset(), {
+                    blockWhilePending: () =>
+                      saveMutation.isPending || isSubmitting,
+                  })}
+                  trigger={
+                    <Button size="sm" onClick={openCreate}>
+                      <Plus data-icon="inline-start" />
+                      <span className="md:hidden">Add</span>
+                      <span className="hidden md:inline">Add bill</span>
+                      <Kbd primary className="ml-1.5">
+                        N
+                      </Kbd>
+                    </Button>
+                  }
+                  title={
+                    editing ? 'Edit recurring expense' : 'Add recurring expense'
+                  }
+                  description="Saved on this device."
+                  pending={submit.pending}
+                  submitDisabled={submit.submitDisabled}
+                  submitTitle={submit.submitTitle}
+                  error={saveError}
+                  onSubmit={() => void form.handleSubmit()}
+                >
+                  <RecurringFormFields
+                    form={form}
+                    categories={expenseCategories}
+                    incomeCategories={incomeCategories}
+                    accounts={accounts}
+                    currency={currency}
+                  />
+                </ComposerFormModal>
+              )
+            }}
+          </form.Subscribe>
         }
       />
 

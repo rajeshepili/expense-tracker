@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
-import { Field, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
+import { FieldGroup } from '#/components/ui/field'
 import { recordSavingsContribution } from '#/data/repository'
 import { getErrorMessage } from '#/lib/errors'
-import {
-  amountInputMode,
-  amountInputStep,
-  money,
-  parsePositiveAmount,
-} from '#/lib/finance'
+import { money } from '#/lib/finance'
+import { composerSubmitState, useAppForm } from '#/lib/form'
 import {
   afterSavingsWrite,
   invalidateAfter,
 } from '#/lib/query/invalidation'
 import { exceedsRemaining, savingsRemaining } from '#/lib/savings'
+import {
+  contributeFormFromRemaining,
+  emptyContributeForm,
+  toContributeVars
+  
+} from '#/lib/savings-form'
+import type {ContributeMutationVars} from '#/lib/savings-form';
 import type { SavingsGoalRow } from '#/lib/types'
 
 export function ContributeProgressModal({
@@ -28,27 +30,20 @@ export function ContributeProgressModal({
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
-  const [amount, setAmount] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const seededGoalId = useRef<string | null>(null)
+  const goalRef = useRef(goal)
+  goalRef.current = goal
   const remaining = goal ? savingsRemaining(goal) : 0
-
-  useEffect(() => {
-    if (!goal) {
-      setAmount('')
-      setError(null)
-      return
-    }
-    setAmount(remaining > 0 ? String(remaining) : '')
-    setError(null)
-  }, [goal, remaining])
+  const remainingRef = useRef(remaining)
+  remainingRef.current = remaining
 
   const contributeMutation = useMutation({
-    mutationFn: async (value: number) => {
-      if (!goal) throw new Error('No goal selected')
-      if (exceedsRemaining(value, remaining)) {
+    mutationFn: async (vars: ContributeMutationVars) => {
+      if (exceedsRemaining(vars.amount, vars.remaining)) {
         throw new Error('Amount is more than this goal still needs')
       }
-      return recordSavingsContribution(goal.id, value)
+      return recordSavingsContribution(vars.goalId, vars.amount)
     },
     onSuccess: async () => {
       onOpenChange(false)
@@ -59,62 +54,113 @@ export function ContributeProgressModal({
     },
   })
 
-  function submit() {
-    let value: number
-    try {
-      value = parsePositiveAmount(amount)
-    } catch (err) {
-      setError(getErrorMessage(err, 'Enter an amount greater than 0'))
+  const form = useAppForm({
+    defaultValues: emptyContributeForm(),
+    onSubmit: async ({ value }) => {
+      if (contributeMutation.isPending) return
+      const current = goalRef.current
+      if (!current) {
+        setError('No goal selected')
+        return
+      }
+      setError(null)
+      try {
+        const vars = toContributeVars(
+          value,
+          current.id,
+          remainingRef.current,
+        )
+        await contributeMutation.mutateAsync(vars)
+        form.reset(emptyContributeForm())
+      } catch (err) {
+        setError(getErrorMessage(err, 'Could not add progress'))
+      }
+    },
+  })
+
+  useEffect(() => {
+    if (!goal) {
+      seededGoalId.current = null
+      form.reset(emptyContributeForm())
+      setError(null)
       return
     }
-    if (exceedsRemaining(value, remaining)) {
-      setError('Amount is more than this goal still needs')
-      return
-    }
-    contributeMutation.mutate(value)
-  }
+    if (seededGoalId.current === goal.id) return
+    seededGoalId.current = goal.id
+    contributeMutation.reset()
+    form.reset(contributeFormFromRemaining(savingsRemaining(goal)))
+    setError(null)
+  }, [goal])
 
   return (
-    <ComposerFormModal
-      open={Boolean(goal)}
-      onOpenChange={(next) => {
-        if (!next) {
-          contributeMutation.reset()
-          setError(null)
-        }
-        onOpenChange(next)
-      }}
-      title="Add progress"
-      description={
-        goal
-          ? `${money(goal.currentAmount, currency)} of ${money(goal.targetAmount, currency)} saved · ${money(remaining, currency)} left.`
-          : 'Choose how much to add.'
+    <form.Subscribe
+      selector={(state) =>
+        [state.isDirty, state.canSubmit, state.isSubmitting] as const
       }
-      pending={contributeMutation.isPending}
-      submitDisabled={remaining <= 0}
-      submitLabel="Add progress"
-      pendingLabel="Adding…"
-      error={error}
-      onSubmit={submit}
     >
-      <div className="grid gap-3 py-1">
-        <Field>
-          <FieldLabel htmlFor="contribute-amount">Amount</FieldLabel>
-          <Input
-            id="contribute-amount"
-            type="number"
-            inputMode={amountInputMode(currency)}
-            min="0.01"
-            step={amountInputStep(currency, 'contribution')}
-            className="min-h-11 md:min-h-9"
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value)
-              setError(null)
+      {([_isDirty, canSubmit, isSubmitting]) => {
+        const submit = composerSubmitState({
+          // Action modal: prefilled remaining amount is valid without edits.
+          isDirty: true,
+          canSubmit,
+          isSubmitting,
+          mutationPending: contributeMutation.isPending,
+        })
+        return (
+          <ComposerFormModal
+            open={Boolean(goal)}
+            onOpenChange={(next) => {
+              if (!next) {
+                if (contributeMutation.isPending || isSubmitting) return
+                contributeMutation.reset()
+                setError(null)
+                seededGoalId.current = null
+                form.reset(emptyContributeForm())
+              }
+              onOpenChange(next)
             }}
-          />
-        </Field>
-      </div>
-    </ComposerFormModal>
+            title="Add progress"
+            description={
+              goal
+                ? `${money(goal.currentAmount, currency)} of ${money(goal.targetAmount, currency)} saved · ${money(remaining, currency)} left.`
+                : 'Choose how much to add.'
+            }
+            pending={submit.pending}
+            submitDisabled={submit.submitDisabled || remaining <= 0}
+            submitLabel="Add progress"
+            pendingLabel="Adding…"
+            error={error}
+            onSubmit={() => void form.handleSubmit()}
+          >
+            <FieldGroup className="gap-3 py-1">
+              <form.AppField
+                name="amount"
+                validators={{
+                  onChange: ({ value }) => {
+                    const trimmed = value.trim()
+                    if (!trimmed) return 'Enter an amount greater than 0'
+                    const n = Number(trimmed)
+                    if (!Number.isFinite(n) || n <= 0) {
+                      return 'Enter an amount greater than 0'
+                    }
+                    return undefined
+                  },
+                }}
+              >
+                {(field) => (
+                  <field.AmountField
+                    label="Amount"
+                    id="contribute-amount"
+                    currency={currency}
+                    kind="contribution"
+                    className="min-h-11 md:min-h-9"
+                  />
+                )}
+              </form.AppField>
+            </FieldGroup>
+          </ComposerFormModal>
+        )
+      }}
+    </form.Subscribe>
   )
 }

@@ -1,8 +1,5 @@
-import type { Dispatch, SetStateAction } from 'react'
-import { DatePicker } from '#/features/shared/date-picker'
 import { CategorySelect, AccountSelect } from '#/features/shared/entity-selects'
 import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -11,156 +8,154 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
-import { amountInputMode, amountInputStep, cadenceLabel } from '#/lib/finance'
-import type { RecurringFormState } from '#/lib/recurring-form'
-import type { RecurrenceCadence } from '#/lib/types'
+import { cadenceOptions } from '#/lib/finance'
+import { withForm } from '#/lib/form'
+import { emptyRecurringForm } from '#/lib/recurring-form'
+import { isCategoryType } from '#/lib/types'
 
 type NamedOption = { id: string; name: string }
 
-type RecurringFormFieldsProps = {
-  form: RecurringFormState
-  setForm: Dispatch<SetStateAction<RecurringFormState>>
+const recurringFormFieldProps: {
   categories: NamedOption[]
   incomeCategories: NamedOption[]
   accounts: NamedOption[]
-  currency?: string
+  currency: string
+} = {
+  categories: [],
+  incomeCategories: [],
+  accounts: [],
+  currency: 'USD',
 }
 
-export function RecurringFormFields({
-  form,
-  setForm,
-  categories,
-  incomeCategories,
-  accounts,
-  currency = 'USD',
-}: RecurringFormFieldsProps) {
-  const kindCategories = form.kind === 'income' ? incomeCategories : categories
-  return (
-    <FieldGroup className="gap-4 py-2">
-      <Field>
-        <FieldLabel htmlFor="recurring-kind">Type</FieldLabel>
-        <Select
-          value={form.kind}
-          onValueChange={(value) =>
-            setForm((current) => ({
-              ...current,
-              kind: value as 'expense' | 'income',
-              categoryId: '',
-            }))
-          }
-        >
-          <SelectTrigger id="recurring-kind" className="w-full">
-            <SelectValue placeholder="Type" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="expense">Expense / bill</SelectItem>
-              <SelectItem value="income">Income</SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="recurring-name">Name</FieldLabel>
-        <Input
-          id="recurring-name"
+export const RecurringFormFields = withForm({
+  defaultValues: emptyRecurringForm(),
+  props: recurringFormFieldProps,
+  render: function Render({
+    form,
+    categories,
+    incomeCategories,
+    accounts,
+    currency,
+  }) {
+    return (
+      <FieldGroup className="gap-4 py-2">
+        <form.AppField name="kind">
+          {(field) => (
+            <Field>
+              <FieldLabel htmlFor="recurring-kind">Type</FieldLabel>
+              <Select
+                value={field.state.value}
+                onValueChange={(value) => {
+                  if (!isCategoryType(value)) return
+                  field.handleChange(value)
+                  form.setFieldValue('categoryId', '')
+                  field.handleBlur()
+                }}
+              >
+                <SelectTrigger id="recurring-kind" className="w-full">
+                  <SelectValue placeholder="Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="expense">Expense / bill</SelectItem>
+                    <SelectItem value="income">Income</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        </form.AppField>
+        <form.AppField
           name="name"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Internet bill…"
-          value={form.name}
-          onChange={(event) =>
-            setForm((current) => ({
-              ...current,
-              name: event.target.value,
-            }))
-          }
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="recurring-amount">Amount</FieldLabel>
-        <Input
-          id="recurring-amount"
-          name="amount"
-          type="number"
-          inputMode={amountInputMode(currency)}
-          min="0"
-          step={amountInputStep(currency, 'transaction')}
-          autoComplete="off"
-          placeholder="0.00"
-          value={form.amount}
-          onChange={(event) =>
-            setForm((current) => ({
-              ...current,
-              amount: event.target.value,
-            }))
-          }
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="recurring-category">Category</FieldLabel>
-        <CategorySelect
-          id="recurring-category"
-          value={form.categoryId}
-          options={kindCategories}
-          onValueChange={(categoryId) =>
-            setForm((current) => ({ ...current, categoryId }))
-          }
-        />
-      </Field>
-      {accounts.length === 1 ? null : (
-        <Field>
-          <FieldLabel htmlFor="recurring-method">Account</FieldLabel>
-          <AccountSelect
-            id="recurring-method"
-            value={form.paymentMethodId}
-            options={accounts}
-            onValueChange={(paymentMethodId) =>
-              setForm((current) => ({ ...current, paymentMethodId }))
-            }
-          />
-        </Field>
-      )}
-      <Field>
-        <FieldLabel htmlFor="recurring-cadence">Cadence</FieldLabel>
-        <Select
-          value={form.cadence}
-          onValueChange={(value) =>
-            setForm((current) => ({
-              ...current,
-              cadence: value as RecurrenceCadence,
-            }))
-          }
+          validators={{
+            onChange: ({ value }) =>
+              value.trim() ? undefined : 'Enter a name',
+          }}
         >
-          <SelectTrigger id="recurring-cadence" className="w-full">
-            <SelectValue placeholder="Cadence" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {(Object.keys(cadenceLabel) as RecurrenceCadence[]).map(
-                (cadence) => (
-                  <SelectItem key={cadence} value={cadence}>
-                    {cadenceLabel[cadence]}
-                  </SelectItem>
-                ),
-              )}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="recurring-next">Next date</FieldLabel>
-        <DatePicker
-          id="recurring-next"
-          value={form.nextDate}
-          onChange={(nextDate) =>
-            setForm((current) => ({
-              ...current,
-              nextDate,
-            }))
-          }
-        />
-      </Field>
-    </FieldGroup>
-  )
-}
+          {(field) => (
+            <field.TextField
+              label="Name"
+              id="recurring-name"
+              placeholder="Internet bill…"
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="amount">
+          {(field) => (
+            <field.AmountField
+              label="Amount"
+              id="recurring-amount"
+              currency={currency}
+              kind="transaction"
+              placeholder="0.00"
+            />
+          )}
+        </form.AppField>
+        <form.Subscribe selector={(state) => state.values.kind}>
+          {(kind) => {
+            const kindCategories =
+              kind === 'income' ? incomeCategories : categories
+            return (
+              <form.AppField
+                name="categoryId"
+                validators={{
+                  onChange: ({ value }) =>
+                    value ? undefined : 'Choose a category',
+                }}
+              >
+                {(field) => (
+                  <Field>
+                    <FieldLabel htmlFor="recurring-category">
+                      Category
+                    </FieldLabel>
+                    <CategorySelect
+                      id="recurring-category"
+                      value={field.state.value}
+                      options={kindCategories}
+                      onValueChange={(categoryId) => {
+                        field.handleChange(categoryId)
+                        field.handleBlur()
+                      }}
+                    />
+                  </Field>
+                )}
+              </form.AppField>
+            )
+          }}
+        </form.Subscribe>
+        {accounts.length === 1 ? null : (
+          <form.AppField name="paymentMethodId">
+            {(field) => (
+              <Field>
+                <FieldLabel htmlFor="recurring-method">Account</FieldLabel>
+                <AccountSelect
+                  id="recurring-method"
+                  value={field.state.value}
+                  options={accounts}
+                  onValueChange={(paymentMethodId) => {
+                    field.handleChange(paymentMethodId)
+                    field.handleBlur()
+                  }}
+                />
+              </Field>
+            )}
+          </form.AppField>
+        )}
+        <form.AppField name="cadence">
+          {(field) => (
+            <field.SelectField
+              label="Cadence"
+              id="recurring-cadence"
+              options={cadenceOptions}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="nextDate">
+          {(field) => (
+            <field.DateField label="Next date" id="recurring-next" />
+          )}
+        </form.AppField>
+      </FieldGroup>
+    )
+  },
+})

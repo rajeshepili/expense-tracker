@@ -12,11 +12,7 @@ import {
   afterRecurringWrite,
   invalidateAfter,
 } from '#/lib/query/invalidation'
-import {
-  ValidationError,
-  getErrorMessage,
-  makeMutationErrorHandler,
-} from '#/lib/errors'
+import { ValidationError, makeMutationErrorHandler } from '#/lib/errors'
 import { parseNonNegativeAmount } from '#/lib/finance'
 import { rememberTransactionDefaults } from '#/lib/transaction-defaults'
 import { soleAccountId } from '#/lib/sole-account'
@@ -33,6 +29,7 @@ export type RecurringFormState = {
 }
 
 export type RecurringSaveVars = {
+  editingId: string | null
   name: string
   kind: 'expense' | 'income'
   amount: number
@@ -43,7 +40,9 @@ export type RecurringSaveVars = {
   active: boolean
 }
 
-export function emptyRecurringForm(): RecurringFormState {
+export function emptyRecurringForm(
+  accounts: ReadonlyArray<{ id: string }> = [],
+): RecurringFormState {
   return {
     name: '',
     kind: 'expense',
@@ -51,7 +50,7 @@ export function emptyRecurringForm(): RecurringFormState {
     cadence: 'monthly',
     nextDate: '',
     categoryId: '',
-    paymentMethodId: '',
+    paymentMethodId: soleAccountId(accounts) ?? '',
     active: true,
   }
 }
@@ -80,7 +79,7 @@ export function sortRecurring(
   })
 }
 
-/** Shared create/update validation — used by handleSubmit and mutationFn. */
+/** Shared create/update validation — used by toRecurringVars and tests. */
 export function validateRecurringForm(form: RecurringFormState): {
   name: string
   amount: number
@@ -102,68 +101,76 @@ export function validateRecurringForm(form: RecurringFormState): {
   return { name, amount, categoryId: form.categoryId }
 }
 
-interface UseRecurringFormArgs {
-  onClose: () => void
-  editing: RecurringExpenseRow | null
-  form: RecurringFormState
-  setForm: React.Dispatch<React.SetStateAction<RecurringFormState>>
-  setComposerOpen: (open: boolean) => void
-  reset: () => void
-  setSaveError: (error: string | null) => void
-  setDeleting: (item: RecurringExpenseRow | null) => void
-  deleting: RecurringExpenseRow | null
-  accounts: ReadonlyArray<{ id: string }>
+export function toRecurringVars(
+  form: RecurringFormState,
+  editingId: string | null,
+  editingActive?: boolean,
+): RecurringSaveVars {
+  const { name, amount, categoryId } = validateRecurringForm(form)
+  return {
+    editingId,
+    name,
+    kind: form.kind,
+    amount,
+    cadence: form.cadence,
+    nextDate: form.nextDate,
+    categoryId,
+    paymentMethodId: form.paymentMethodId || null,
+    active: editingId ? (editingActive ?? form.active) : true,
+  }
 }
 
-export function useRecurringForm({
-  onClose,
-  editing,
-  form,
-  setForm,
-  setComposerOpen,
-  reset,
+interface UseRecurringMutationsArgs {
+  setSaveError: (error: string | null) => void
+  setComposerOpen: (open: boolean) => void
+  setDeleting: (item: RecurringExpenseRow | null) => void
+  deleting: RecurringExpenseRow | null
+  onClose: () => void
+}
+
+export function useRecurringMutations({
   setSaveError,
+  setComposerOpen,
   setDeleting,
   deleting,
-  accounts,
-}: UseRecurringFormArgs) {
+  onClose,
+}: UseRecurringMutationsArgs) {
   const queryClient = useQueryClient()
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      const { name, amount, categoryId } = validateRecurringForm(form)
-      if (editing) {
-        await updateRecurring(editing.id, {
-          name,
-          kind: form.kind,
-          amount,
-          cadence: form.cadence,
-          nextDate: form.nextDate,
-          categoryId,
-          paymentMethodId: form.paymentMethodId || null,
-          active: editing.active,
+    mutationFn: async (vars: RecurringSaveVars) => {
+      if (vars.editingId) {
+        await updateRecurring(vars.editingId, {
+          name: vars.name,
+          kind: vars.kind,
+          amount: vars.amount,
+          cadence: vars.cadence,
+          nextDate: vars.nextDate,
+          categoryId: vars.categoryId,
+          paymentMethodId: vars.paymentMethodId,
+          active: vars.active,
         })
       } else {
         await createRecurring({
-          name,
-          kind: form.kind,
-          amount,
-          cadence: form.cadence,
-          nextDate: form.nextDate,
-          categoryId,
-          paymentMethodId: form.paymentMethodId || null,
+          name: vars.name,
+          kind: vars.kind,
+          amount: vars.amount,
+          cadence: vars.cadence,
+          nextDate: vars.nextDate,
+          categoryId: vars.categoryId,
+          paymentMethodId: vars.paymentMethodId,
           active: true,
         })
       }
+      return vars
     },
-    onSuccess: async () => {
+    onSuccess: async (vars) => {
       rememberTransactionDefaults({
         type: 'expense',
-        categoryId: form.categoryId,
-        paymentMethodId: form.paymentMethodId,
+        categoryId: vars.categoryId,
+        paymentMethodId: vars.paymentMethodId ?? '',
       })
       await invalidateAfter(queryClient, afterRecurringWrite)
-      onClose()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save', {
       reopenDialog: () => setComposerOpen(true),
@@ -200,50 +207,9 @@ export function useRecurringForm({
     onError: makeMutationErrorHandler(setSaveError, 'Could not delete'),
   })
 
-  function openCreate() {
-    reset()
-    const sole = soleAccountId(accounts)
-    setForm((current) => ({
-      ...current,
-      active: true,
-      paymentMethodId: sole ?? current.paymentMethodId,
-    }))
-    setComposerOpen(true)
-  }
-
-  function openEdit(row: RecurringExpenseRow) {
-    setForm(formFromRecurringRow(row))
-    setComposerOpen(true)
-  }
-
-  function handleSubmit() {
-    setSaveError(null)
-    try {
-      validateRecurringForm(form)
-    } catch (err) {
-      setSaveError(getErrorMessage(err, 'Could not save'))
-      return
-    }
-    saveMutation.mutate()
-  }
-
-  function askDelete(item: RecurringExpenseRow) {
-    setDeleting(item)
-  }
-
-  const isSubmitting =
-    saveMutation.isPending ||
-    deleteMutation.isPending ||
-    toggleMutation.isPending
-
   return {
     saveMutation,
     toggleMutation,
     deleteMutation,
-    openCreate,
-    openEdit,
-    handleSubmit,
-    askDelete,
-    isSubmitting,
   }
 }

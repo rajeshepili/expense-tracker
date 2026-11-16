@@ -1,15 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { SavingsGoalRow } from '#/lib/types'
+import { ValidationError } from '#/lib/errors'
 import {
-  createSavingsGoal,
-  updateSavingsGoal,
-  deleteSavingsGoal,
-} from '#/data/repository'
-import {
-  afterSavingsWrite,
-  invalidateAfter,
-} from '#/lib/query/invalidation'
-import { makeMutationErrorHandler } from '#/lib/errors'
+  parseNonNegativeAmount,
+  parsePositiveAmount,
+} from '#/lib/finance'
+import { exceedsRemaining } from '#/lib/savings'
 
 export type SavingsFormState = {
   name: string
@@ -19,134 +14,122 @@ export type SavingsFormState = {
   categoryId: string
 }
 
+export type SavingsGoalMutationVars = {
+  editingId: string | null
+  name: string
+  targetAmount: number
+  currentAmount: number
+  targetDate: string | null
+  categoryId: string | null
+}
+
+export type FundGoalFormState = {
+  goalId: string
+  amount: string
+}
+
+export type FundGoalMutationVars = {
+  goalId: string
+  amount: number
+  remaining: number
+}
+
+export type ContributeFormState = {
+  amount: string
+}
+
+export type ContributeMutationVars = {
+  goalId: string
+  amount: number
+  remaining: number
+}
+
+/** SelectField sentinel for “no income category”. */
+export const SAVINGS_CATEGORY_NONE = '__none__'
+
 export function emptySavingsForm(): SavingsFormState {
   return {
     name: '',
     targetAmount: '',
     currentAmount: '',
     targetDate: '',
-    categoryId: '',
+    categoryId: SAVINGS_CATEGORY_NONE,
   }
 }
 
-function formFromGoal(goal: SavingsGoalRow): SavingsFormState {
+export function formFromGoal(goal: SavingsGoalRow): SavingsFormState {
   return {
     name: goal.name,
     targetAmount: String(goal.targetAmount),
     currentAmount: String(goal.currentAmount),
     targetDate: goal.targetDate ?? '',
-    categoryId: goal.categoryId ?? '',
+    categoryId: goal.categoryId ?? SAVINGS_CATEGORY_NONE,
   }
 }
 
-interface UseSavingsFormArgs {
-  onClose: () => void
-  editing: SavingsGoalRow | null
-  deleting: SavingsGoalRow | null
-  form: SavingsFormState
-  setForm: React.Dispatch<React.SetStateAction<SavingsFormState>>
-  setComposerOpen: (open: boolean) => void
-  setEditing: (goal: SavingsGoalRow | null) => void
-  setDeleting: (goal: SavingsGoalRow | null) => void
-  setSaveError: (error: string | null) => void
-  reset: () => void
-}
-
-export function useSavingsForm({
-  onClose,
-  editing,
-  deleting,
-  form,
-  setForm,
-  setComposerOpen,
-  setEditing,
-  setDeleting,
-  setSaveError,
-  reset,
-}: UseSavingsFormArgs) {
-  const queryClient = useQueryClient()
-
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      await createSavingsGoal({
-        name: form.name,
-        targetAmount: Number(form.targetAmount),
-        currentAmount: form.currentAmount ? Number(form.currentAmount) : 0,
-        targetDate: form.targetDate || null,
-        categoryId: form.categoryId || null,
-      })
-    },
-    onSuccess: async () => {
-      await invalidateAfter(queryClient, afterSavingsWrite)
-      onClose()
-    },
-    onError: makeMutationErrorHandler(setSaveError, 'Could not save goal', {
-      reopenDialog: () => setComposerOpen(true),
-    }),
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: async () => {
-      if (!editing) throw new Error('No goal selected')
-      await updateSavingsGoal(editing.id, {
-        name: form.name,
-        targetAmount: Number(form.targetAmount),
-        currentAmount: Number(form.currentAmount),
-        targetDate: form.targetDate || null,
-        categoryId: form.categoryId || null,
-      })
-    },
-    onSuccess: async () => {
-      await invalidateAfter(queryClient, afterSavingsWrite)
-      onClose()
-    },
-    onError: makeMutationErrorHandler(setSaveError, 'Could not save goal', {
-      reopenDialog: () => setComposerOpen(true),
-    }),
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: async () => {
-      if (!deleting) throw new Error('No goal selected')
-      await deleteSavingsGoal(deleting.id)
-    },
-    onSuccess: async () => {
-      await invalidateAfter(queryClient, afterSavingsWrite)
-      setDeleting(null)
-      onClose()
-    },
-    onError: makeMutationErrorHandler(setSaveError, 'Could not delete goal'),
-  })
-
-  function openCreate() {
-    reset()
-    setComposerOpen(true)
-  }
-
-  function openEdit(goal: SavingsGoalRow) {
-    setEditing(goal)
-    setForm(formFromGoal(goal))
-    setComposerOpen(true)
-  }
-
-  function handleSubmit() {
-    setSaveError(null)
-    if (editing) updateMutation.mutate()
-    else createMutation.mutate()
-  }
-
-  const isSubmitting =
-    createMutation.isPending ||
-    updateMutation.isPending ||
-    deleteMutation.isPending
-
+export function toSavingsGoalVars(
+  value: SavingsFormState,
+  editingId: string | null,
+): SavingsGoalMutationVars {
+  const name = value.name.trim()
+  if (!name) throw new ValidationError('Enter a goal name')
+  const targetAmount = parsePositiveAmount(
+    value.targetAmount,
+    'Enter a target amount greater than 0',
+  )
+  const currentAmount = value.currentAmount.trim()
+    ? parseNonNegativeAmount(
+        value.currentAmount,
+        'Current amount must be 0 or more',
+      )
+    : 0
+  const categoryId =
+    !value.categoryId || value.categoryId === SAVINGS_CATEGORY_NONE
+      ? null
+      : value.categoryId
   return {
-    createMutation,
-    updateMutation,
-    deleteMutation,
-    openCreate,
-    openEdit,
-    handleSubmit,
-    isSubmitting,
+    editingId,
+    name,
+    targetAmount,
+    currentAmount,
+    targetDate: value.targetDate || null,
+    categoryId,
   }
+}
+
+export function emptyFundGoalForm(): FundGoalFormState {
+  return { goalId: '', amount: '' }
+}
+
+export function toFundGoalVars(
+  value: FundGoalFormState,
+  remaining: number,
+): FundGoalMutationVars {
+  const goalId = value.goalId.trim()
+  if (!goalId) throw new ValidationError('Choose a savings goal')
+  const amount = parsePositiveAmount(value.amount)
+  if (exceedsRemaining(amount, remaining)) {
+    throw new ValidationError('Amount is more than this goal still needs')
+  }
+  return { goalId, amount, remaining }
+}
+
+export function emptyContributeForm(): ContributeFormState {
+  return { amount: '' }
+}
+
+export function contributeFormFromRemaining(remaining: number): ContributeFormState {
+  return { amount: remaining > 0 ? String(remaining) : '' }
+}
+
+export function toContributeVars(
+  value: ContributeFormState,
+  goalId: string,
+  remaining: number,
+): ContributeMutationVars {
+  const amount = parsePositiveAmount(value.amount)
+  if (exceedsRemaining(amount, remaining)) {
+    throw new ValidationError('Amount is more than this goal still needs')
+  }
+  return { goalId, amount, remaining }
 }

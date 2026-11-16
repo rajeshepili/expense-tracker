@@ -8,7 +8,6 @@ import {
   openRowDetail,
   selectOption,
   tableCell,
-  tableRow,
 } from './helpers'
 
 test.describe('categories smoke @smoke', () => {

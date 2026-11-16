@@ -3,11 +3,9 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { expenseCategories } from '#/data/sample-ledger'
 import { CategoryComposerFields } from '#/features/categories/category-composer-fields'
-import {
-  emptyForm,
-  type CategoryFormState,
-} from '#/features/categories/category-form'
+import { emptyForm } from '#/features/categories/category-form'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
+import { useAppForm } from '#/lib/form'
 import type { CategoryType } from '#/lib/types'
 import { cn } from 'cn'
 
@@ -46,30 +44,32 @@ export function CategoriesStep({
   onBack,
 }: CategoriesStepProps) {
   const [composerOpen, setComposerOpen] = useState(false)
-  const [form, setForm] = useState<CategoryFormState>(emptyForm)
   const [formError, setFormError] = useState<string | null>(null)
+
+  const form = useAppForm({
+    defaultValues: emptyForm(),
+    onSubmit: async ({ value }) => {
+      setFormError(null)
+      const error = onAddCustom({
+        name: value.name.trim(),
+        type: value.type,
+      })
+      if (error) {
+        setFormError(error)
+        return
+      }
+      form.reset(emptyForm())
+      setComposerOpen(false)
+    },
+  })
 
   const hasSelection =
     selectedExpenses.length > 0 || customCategories.length > 0
 
   function openCreate() {
-    setForm(emptyForm())
+    form.reset(emptyForm())
     setFormError(null)
     setComposerOpen(true)
-  }
-
-  function submitCustom() {
-    const error = onAddCustom({
-      name: form.name.trim(),
-      type: form.type,
-    })
-    if (error) {
-      setFormError(error)
-      return
-    }
-    setComposerOpen(false)
-    setForm(emptyForm())
-    setFormError(null)
   }
 
   return (
@@ -97,39 +97,57 @@ export function CategoriesStep({
         >
           Select common
         </Button>
-        <ComposerFormModal
-          open={composerOpen}
-          onOpenChange={(open) => {
-            setComposerOpen(open)
-            if (!open) {
-              setForm(emptyForm())
-              setFormError(null)
-            }
-          }}
-          trigger={
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="pressable"
-              onClick={openCreate}
-            >
-              <Plus data-icon="inline-start" />
-              Add category
-            </Button>
+        <form.Subscribe
+          selector={(state) =>
+            [
+              state.values.name,
+              state.canSubmit,
+              state.isSubmitting,
+            ] as const
           }
-          title="Add category"
-          description="Available as soon as setup finishes."
-          submitLabel="Add"
-          error={formError}
-          onSubmit={submitCustom}
         >
-          <CategoryComposerFields
-            form={form}
-            onChange={setForm}
-            idPrefix="onboarding-category"
-          />
-        </ComposerFormModal>
+          {([name, canSubmit, isSubmitting]) => (
+            <ComposerFormModal
+              open={composerOpen}
+              onOpenChange={(open) => {
+                if (!open && isSubmitting) return
+                setComposerOpen(open)
+                if (!open) {
+                  form.reset(emptyForm())
+                  setFormError(null)
+                }
+              }}
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="pressable"
+                  onClick={openCreate}
+                >
+                  <Plus data-icon="inline-start" />
+                  Add category
+                </Button>
+              }
+              title="Add category"
+              description="Available as soon as setup finishes."
+              submitLabel="Add"
+              pending={isSubmitting}
+              submitDisabled={!name.trim() || !canSubmit || isSubmitting}
+              submitTitle={
+                !name.trim() ? 'Enter a category name' : undefined
+              }
+              error={formError}
+              onSubmit={() => void form.handleSubmit()}
+            >
+              <CategoryComposerFields
+                form={form}
+                idPrefix="onboarding-category"
+                typeDisabled={false}
+              />
+            </ComposerFormModal>
+          )}
+        </form.Subscribe>
         {hasSelection ? (
           <Button
             type="button"

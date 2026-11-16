@@ -180,7 +180,7 @@ describe('onboarding wizard', () => {
       target: { value: 'Pets' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByText('Pets')).toBeTruthy()
+    expect(await screen.findByText('Pets')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
     fireEvent.change(screen.getByLabelText(/^Name$/i), {

@@ -21,6 +21,7 @@ import {
 } from '#/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs'
 import { useIsCompact } from '#/hooks/use-media-query'
+import { isTransactionType } from '#/lib/types'
 import type { TransactionType } from '#/lib/types'
 import { cn } from 'cn'
 
@@ -37,6 +38,7 @@ export type LedgerFiltersProps = {
   onFilterChange: (value: 'all' | TransactionType) => void
   query: string
   onQueryChange: (value: string) => void
+  onQueryCommit?: () => void
   categoryFilter?: string
   methodFilter?: string
   categories: NamedOption[]
@@ -56,6 +58,7 @@ export function LedgerFilters({
   onFilterChange,
   query,
   onQueryChange,
+  onQueryCommit,
   categoryFilter,
   methodFilter,
   categories,
@@ -72,9 +75,11 @@ export function LedgerFilters({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <Tabs
           value={filter}
-          onValueChange={(value) =>
-            onFilterChange(value as 'all' | TransactionType)
-          }
+          onValueChange={(value) => {
+            if (value === 'all' || isTransactionType(value)) {
+              onFilterChange(value)
+            }
+          }}
         >
           <TabsList className="w-full sm:w-auto">
             <TabsTrigger value="all" className="pressable flex-1 sm:flex-none">
@@ -106,6 +111,13 @@ export function LedgerFilters({
             <Input
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
+              onBlur={onQueryCommit}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  onQueryCommit?.()
+                }
+              }}
               placeholder="Search ledger…"
               className="min-h-11 pl-8 md:min-h-9"
               aria-label="Search ledger"

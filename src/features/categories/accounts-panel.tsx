@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { ConfirmDeleteDialog } from '#/features/shared/confirm-delete-dialog'
@@ -10,17 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { Field, FieldGroup, FieldLabel } from '#/components/ui/field'
-import { Input } from '#/components/ui/input'
+import { FieldGroup } from '#/components/ui/field'
 import { ComposerFormModal } from '#/features/shared/composer-form-modal'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
 import {
   closeAccount,
   createAccount,
@@ -30,22 +21,23 @@ import {
   updateAccount,
 } from '#/data/repository'
 import { getErrorMessage, makeMutationErrorHandler } from '#/lib/errors'
-import {
-  amountInputMode,
-  amountInputStep,
-  money,
-  parseNonNegativeAmount,
-} from '#/lib/finance'
+import { money } from '#/lib/finance'
 import { useComposer } from '#/hooks/use-composer'
+import { composerSubmitState, useAppForm } from '#/lib/form'
 import {
   afterAccountWrite,
   invalidateAfter,
 } from '#/lib/query/invalidation'
 import { queryKeys } from '#/lib/query/keys'
-import type { AccountRow, AccountType } from '#/lib/types'
+import type { AccountRow } from '#/lib/types'
 import { toast } from 'sonner'
-import { emptyForm, formFromRow } from './account-form'
-import type { FormState } from './account-form'
+import {
+  emptyForm,
+  formFromRow,
+  toAccountVars
+  
+} from './account-form'
+import type {AccountMutationVars} from './account-form';
 import { AccountDetailSheet } from './account-detail-sheet'
 import { AccountsList } from './accounts-lists'
 
@@ -53,20 +45,18 @@ export function AccountsPanel() {
   const queryClient = useQueryClient()
   const [deleting, setDeleting] = useState<AccountRow | null>(null)
   const [closing, setClosing] = useState<AccountRow | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const {
     editing,
-    form,
     composerOpen,
-    setForm,
+    saveError,
+    setSaveError,
     openCreate,
     openEdit,
     reset,
     bindOpenChange,
-  } = useComposer<FormState, AccountRow>({
-    emptyForm,
-    formFromRow,
-  })
+  } = useComposer<AccountRow>()
+  const editingRef = useRef(editing)
+  editingRef.current = editing
 
   const accountsQuery = useQuery({
     queryKey: queryKeys.accountsUsage,
@@ -79,31 +69,41 @@ export function AccountsPanel() {
   const currency = settingsQuery.data?.currency ?? 'USD'
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      if (!form.name.trim()) throw new Error('Enter an account name')
-      const startingBalance = parseNonNegativeAmount(
-        form.startingBalance,
-        'Starting balance must be a number',
-      )
-      if (editing) {
-        await updateAccount(editing.id, {
-          name: form.name,
-          type: form.type,
-          startingBalance,
+    mutationFn: async (vars: AccountMutationVars) => {
+      if (vars.editingId) {
+        await updateAccount(vars.editingId, {
+          name: vars.name,
+          type: vars.type,
+          startingBalance: vars.startingBalance,
         })
       } else {
         await createAccount({
-          name: form.name,
-          type: form.type,
-          startingBalance,
+          name: vars.name,
+          type: vars.type,
+          startingBalance: vars.startingBalance,
         })
       }
     },
     onSuccess: async () => {
       await invalidateAfter(queryClient, afterAccountWrite)
-      reset()
     },
     onError: makeMutationErrorHandler(setSaveError, 'Could not save'),
+  })
+
+  const form = useAppForm({
+    defaultValues: emptyForm(),
+    onSubmit: async ({ value }) => {
+      if (saveMutation.isPending) return
+      setSaveError(null)
+      try {
+        const vars = toAccountVars(value, editingRef.current?.id ?? null)
+        await saveMutation.mutateAsync(vars)
+        form.reset(emptyForm())
+        reset()
+      } catch (error) {
+        setSaveError(getErrorMessage(error, 'Could not save'))
+      }
+    },
   })
 
   const deleteMutation = useMutation({
@@ -154,11 +154,13 @@ export function AccountsPanel() {
 
   function handleOpenCreate() {
     saveMutation.reset()
+    form.reset(emptyForm())
     openCreate()
   }
 
   function handleOpenEdit(row: AccountRow) {
     saveMutation.reset()
+    form.reset(formFromRow(row))
     openEdit(row)
   }
 
@@ -171,94 +173,98 @@ export function AccountsPanel() {
             Balances for cash, cards, and bank accounts.
           </CardDescription>
           <div className="pt-1">
-            <ComposerFormModal
-              open={composerOpen}
-              onOpenChange={bindOpenChange(() => saveMutation.reset())}
-              trigger={
-                <Button size="sm" onClick={handleOpenCreate}>
-                  <Plus data-icon="inline-start" />
-                  Add account
-                </Button>
+            <form.Subscribe
+              selector={(state) =>
+                [
+                  state.isDirty,
+                  state.canSubmit,
+                  state.isSubmitting,
+                ] as const
               }
-              title={editing ? 'Edit account' : 'Add account'}
-              description="Starting balance is the amount before ledger entries."
-              pending={saveMutation.isPending}
-              error={saveError}
-              onSubmit={() => saveMutation.mutate()}
             >
-              <FieldGroup className="gap-4 py-2">
-                <Field>
-                  <FieldLabel htmlFor="account-name">Name</FieldLabel>
-                  <Input
-                    id="account-name"
-                    name="name"
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="Checking…"
-                    className="min-h-11 md:min-h-9"
-                    value={form.name}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        name: event.target.value,
-                      }))
+              {([isDirty, canSubmit, isSubmitting]) => {
+                const submit = composerSubmitState({
+                  isDirty,
+                  canSubmit,
+                  isSubmitting,
+                  mutationPending: saveMutation.isPending,
+                })
+                return (
+                  <ComposerFormModal
+                    open={composerOpen}
+                    onOpenChange={bindOpenChange(() => saveMutation.reset(), {
+                      blockWhilePending: () =>
+                        saveMutation.isPending || isSubmitting,
+                    })}
+                    trigger={
+                      <Button size="sm" onClick={handleOpenCreate}>
+                        <Plus data-icon="inline-start" />
+                        Add account
+                      </Button>
                     }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="account-type">Type</FieldLabel>
-                  <Select
-                    value={form.type}
-                    onValueChange={(value) =>
-                      setForm((current) => ({
-                        ...current,
-                        type: value as AccountType,
-                      }))
-                    }
-                    disabled={typeLocked}
+                    title={editing ? 'Edit account' : 'Add account'}
+                    description="Starting balance is the amount before ledger entries."
+                    pending={submit.pending}
+                    submitDisabled={submit.submitDisabled}
+                    submitTitle={submit.submitTitle}
+                    error={saveError}
+                    onSubmit={() => void form.handleSubmit()}
                   >
-                    <SelectTrigger
-                      id="account-type"
-                      className="min-h-11 w-full md:min-h-9"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectItem value="asset">Asset</SelectItem>
-                        <SelectItem value="liability">Liability</SelectItem>
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  {typeLocked ? (
-                    <p className="text-xs text-muted-foreground">
-                      Type can’t change while this account has transactions or
-                      bills.
-                    </p>
-                  ) : null}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="account-starting-balance">
-                    Starting balance
-                  </FieldLabel>
-                  <Input
-                    id="account-starting-balance"
-                    name="startingBalance"
-                    type="number"
-                    inputMode={amountInputMode(currency)}
-                    step={amountInputStep(currency, 'balance')}
-                    className="min-h-11 md:min-h-9"
-                    value={form.startingBalance}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        startingBalance: event.target.value,
-                      }))
-                    }
-                  />
-                </Field>
-              </FieldGroup>
-            </ComposerFormModal>
+                    <FieldGroup className="gap-4 py-2">
+                      <form.AppField
+                        name="name"
+                        validators={{
+                          onChange: ({ value }) =>
+                            value.trim()
+                              ? undefined
+                              : 'Enter an account name',
+                        }}
+                      >
+                        {(field) => (
+                          <field.TextField
+                            label="Name"
+                            id="account-name"
+                            placeholder="Checking…"
+                            className="min-h-11 md:min-h-9"
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField name="type">
+                        {(field) => (
+                          <field.SelectField
+                            label="Type"
+                            id="account-type"
+                            disabled={typeLocked}
+                            className="min-h-11 w-full md:min-h-9"
+                            options={[
+                              { value: 'asset', label: 'Asset' },
+                              { value: 'liability', label: 'Liability' },
+                            ]}
+                          />
+                        )}
+                      </form.AppField>
+                      {typeLocked ? (
+                        <p className="text-xs text-muted-foreground">
+                          Type can’t change while this account has transactions
+                          or bills.
+                        </p>
+                      ) : null}
+                      <form.AppField name="startingBalance">
+                        {(field) => (
+                          <field.AmountField
+                            label="Starting balance"
+                            id="account-starting-balance"
+                            currency={currency}
+                            kind="balance"
+                            className="min-h-11 md:min-h-9"
+                          />
+                        )}
+                      </form.AppField>
+                    </FieldGroup>
+                  </ComposerFormModal>
+                )
+              }}
+            </form.Subscribe>
           </div>
         </CardHeader>
         <CardContent className="px-0 pb-1">

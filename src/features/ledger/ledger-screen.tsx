@@ -72,9 +72,9 @@ export function LedgerScreen() {
     setFundOffer,
     editing,
     form,
+    appForm,
     saveError,
     composerOpen,
-    setForm,
     openEdit,
     bindOpenChange,
     monthFilter,
@@ -104,7 +104,9 @@ export function LedgerScreen() {
     setSearchFilter,
     filterByMethod,
     setType,
-    submitForm,
+    submitState,
+    handleSubmit,
+    commitQuery,
     askDelete,
     deleting,
     setDeleting,
@@ -194,6 +196,7 @@ export function LedgerScreen() {
         onFilterChange={setFilter}
         query={query}
         onQueryChange={setQuery}
+        onQueryCommit={commitQuery}
         categoryFilter={categoryFilter}
         methodFilter={methodFilter}
         categories={categories}
@@ -242,7 +245,16 @@ export function LedgerScreen() {
         actions={
           <ComposerFormModal
             open={composerOpen}
-            onOpenChange={bindOpenChange(() => saveMutation.reset())}
+            onOpenChange={bindOpenChange(
+              () => {
+                saveMutation.reset()
+                transferMutation.reset()
+              },
+              {
+                blockWhilePending: () =>
+                  saveMutation.isPending || transferMutation.isPending,
+              },
+            )}
             trigger={
               <Button size="sm" onClick={openCreateInContext}>
                 <Plus data-icon="inline-start" />
@@ -267,19 +279,20 @@ export function LedgerScreen() {
                 ? 'Moves money between accounts. Both sides stay linked.'
                 : 'Saved on this device.'
             }
-            pending={saveMutation.isPending || transferMutation.isPending}
+            pending={submitState.pending}
+            submitDisabled={submitState.submitDisabled}
+            submitTitle={submitState.submitTitle}
             error={saveError}
-            onSubmit={submitForm}
+            onSubmit={handleSubmit}
           >
             <LedgerFormFields
               key={editing?.id ?? `new-${form.type}`}
-              form={form}
-              setForm={setForm}
-              setType={setType}
+              form={appForm}
               categories={filteredCategories}
               methods={methods}
               currency={currency}
               descriptionRef={descriptionRef}
+              onTypeChange={setType}
             />
           </ComposerFormModal>
         }
