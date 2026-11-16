@@ -72,11 +72,15 @@ export function advanceRecurringDate(
   return date.toISOString().slice(0, 10)
 }
 
-export const cadenceLabel: Record<RecurrenceCadence, string> = {
+export const cadenceLabel = {
   weekly: 'Weekly',
   monthly: 'Monthly',
   yearly: 'Yearly',
-}
+} as const satisfies Record<RecurrenceCadence, string>
+
+export const cadenceOptions = (
+  Object.entries(cadenceLabel) as [RecurrenceCadence, string][]
+).map(([cadence, label]) => ({ value: cadence, label }))
 
 export function monthlyEquivalent(
   amount: number,

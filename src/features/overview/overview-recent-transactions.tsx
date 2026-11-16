@@ -23,6 +23,7 @@ import { MobileListRow } from '#/components/layout/mobile-list'
 import { TransactionDetailSheet } from '#/features/ledger/transaction-detail-sheet'
 import { SignedMoney } from '#/features/shared/signed-money'
 import { useFlipList } from '#/hooks/use-flip-list'
+import { flipEnterDelayStyle } from '#/lib/css-vars'
 import { formatIsoDate } from '#/lib/finance'
 import { transferBadgeClass } from '#/lib/ledger-form'
 import { navigateAfterPrefetch } from '#/lib/navigate-after-prefetch'
@@ -217,11 +218,7 @@ export function OverviewRecentTransactions({
                 data-flip-enter={state === 'enter' ? '' : undefined}
                 data-flip-exit={state === 'exit' ? '' : undefined}
                 style={
-                  state === 'enter'
-                    ? {
-                        ['--flip-enter-delay' as string]: `${Math.min(index, 8) * 40}ms`,
-                      }
-                    : undefined
+                  state === 'enter' ? flipEnterDelayStyle(index) : undefined
                 }
                 className="pressable-row [@media(hover:hover)]:hover:bg-muted/40"
                 onClick={

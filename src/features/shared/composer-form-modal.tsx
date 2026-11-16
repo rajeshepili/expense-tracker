@@ -15,7 +15,12 @@ import {
 
 type TriggerElement = React.ReactElement<{
   ref?: ForwardedRef<HTMLButtonElement>
+  type?: 'button' | 'submit' | 'reset'
 }>
+
+function isTriggerElement(node: ReactNode): node is TriggerElement {
+  return isValidElement(node)
+}
 
 type ComposerFormModalProps = {
   open: boolean
@@ -25,6 +30,8 @@ type ComposerFormModalProps = {
   description?: string
   pending?: boolean
   submitDisabled?: boolean
+  /** Native title on the submit button (e.g. "No changes"). */
+  submitTitle?: string
   submitLabel?: string
   pendingLabel?: string
   cancelLabel?: string
@@ -57,6 +64,7 @@ export function ComposerFormModal({
   description,
   pending = false,
   submitDisabled = false,
+  submitTitle,
   submitLabel = 'Save',
   pendingLabel = 'Saving…',
   cancelLabel = 'Cancel',
@@ -71,6 +79,8 @@ export function ComposerFormModal({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(open)
+  const pendingRef = useRef(pending)
+  pendingRef.current = pending
   const isMobile = useIsMobile()
 
   // Focus first input on dialogs only — phone Vaul drawers shove off-screen
@@ -85,6 +95,8 @@ export function ComposerFormModal({
   }, [open, isMobile])
 
   const handleOpenChange = (nextOpen: boolean) => {
+    // Block dismiss while a write is in flight (Esc / overlay / Cancel).
+    if (!nextOpen && pendingRef.current) return
     if (!nextOpen && triggerRef.current) {
       setTimeout(() => triggerRef.current?.focus(), 0)
     }
@@ -93,14 +105,11 @@ export function ComposerFormModal({
 
   const triggerButton = trigger ? (
     <ResponsiveModalTrigger asChild>
-      {isValidElement(trigger)
-        ? cloneElement(
-            trigger as React.ReactElement<React.ComponentProps<'button'>>,
-            {
-              ref: triggerRef as React.Ref<HTMLButtonElement>,
-              type: 'button',
-            },
-          )
+      {isTriggerElement(trigger)
+        ? cloneElement(trigger, {
+            ref: triggerRef,
+            type: 'button',
+          })
         : trigger}
     </ResponsiveModalTrigger>
   ) : null
@@ -163,6 +172,7 @@ export function ComposerFormModal({
                   type="submit"
                   variant={submitVariant}
                   disabled={pending || submitDisabled}
+                  title={submitTitle}
                 >
                   {pending ? pendingLabel : submitLabel}
                 </Button>

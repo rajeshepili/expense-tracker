@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { currentYearMonth } from '#/lib/finance'
+import type { AppSettings } from '#/lib/types'
 import { queryKeys } from './keys'
 
 async function repo() {
@@ -37,9 +38,9 @@ async function routeQueryPromises(
           queryFn: () => getOverview(yearMonth),
         })
         .then(() => {
-          const overview = queryClient.getQueryData<{ settings: unknown }>(
-            queryKeys.overviewMonth(yearMonth),
-          )
+          const overview = queryClient.getQueryData<{
+            settings: AppSettings
+          }>(queryKeys.overviewMonth(yearMonth))
           if (overview?.settings) {
             queryClient.setQueryData(queryKeys.settings, overview.settings)
           }

@@ -13,6 +13,7 @@ import { EmptyState } from '#/components/layout/empty-state'
 import { MobileListRow } from '#/components/layout/mobile-list'
 import { RowActionsMenu } from '#/features/shared/row-actions-menu'
 import { useFlipList } from '#/hooks/use-flip-list'
+import { flipEnterDelayStyle } from '#/lib/css-vars'
 import type { CategoryRow, CategoryType } from '#/lib/types'
 
 type CategoryListsProps = {
@@ -125,11 +126,7 @@ export function CategoryLists({
             data-flip-exit={state === 'exit' ? '' : undefined}
             className="cursor-default [@media(hover:hover)]:hover:bg-transparent"
             style={
-              state === 'enter'
-                ? {
-                    ['--flip-enter-delay' as string]: `${Math.min(index, 8) * 40}ms`,
-                  }
-                : undefined
+              state === 'enter' ? flipEnterDelayStyle(index) : undefined
             }
           >
             <TableCell className="font-medium">{category.name}</TableCell>

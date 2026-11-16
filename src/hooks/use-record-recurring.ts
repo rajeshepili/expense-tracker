@@ -7,7 +7,13 @@ import {
 } from '#/data/repository'
 import type { RecordRecurringOverrides } from '#/data/repository'
 import { getErrorMessage } from '#/lib/errors'
-import { amountDue, canOneTapRecord, formatIsoDate, money } from '#/lib/finance'
+import {
+  amountDue,
+  canOneTapRecord,
+  formatIsoDate,
+  money,
+  parsePositiveAmount,
+} from '#/lib/finance'
 import {
   afterRecurringRecord,
   invalidateAfter,
@@ -152,7 +158,12 @@ export function useRecordRecurring() {
 
   function submitAdjust() {
     if (!adjusting) return
-    const amount = Number(adjustDraft.amount)
+    let amount: number
+    try {
+      amount = parsePositiveAmount(adjustDraft.amount)
+    } catch {
+      return
+    }
     setToastContext({ type: 'adjust', amount, date: adjustDraft.date })
     recordMutation.mutate({
       id: adjusting.id,

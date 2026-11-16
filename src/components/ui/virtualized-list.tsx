@@ -55,8 +55,12 @@ export function VirtualizedList<T>({
     estimateSize: () => estimateSize,
     overscan,
     enabled: !!scrollEl,
-    getItemKey: (index) =>
-      getItemKey ? getItemKey(items[index], index) : index,
+    getItemKey: (index) => {
+      const item = items[index]
+      return item !== undefined && getItemKey
+        ? getItemKey(item, index)
+        : index
+    },
   })
 
   return (
@@ -65,17 +69,21 @@ export function VirtualizedList<T>({
         className="relative w-full"
         style={{ height: virtualizer.getTotalSize() }}
       >
-        {virtualizer.getVirtualItems().map((virtualRow) => (
-          <div
-            key={virtualRow.key}
-            data-index={virtualRow.index}
-            ref={virtualizer.measureElement}
-            className="absolute top-0 left-0 w-full"
-            style={{ transform: `translateY(${virtualRow.start}px)` }}
-          >
-            {children(items[virtualRow.index], virtualRow.index)}
-          </div>
-        ))}
+        {virtualizer.getVirtualItems().map((virtualRow) => {
+          const item = items[virtualRow.index]
+          if (item === undefined) return null
+          return (
+            <div
+              key={virtualRow.key}
+              data-index={virtualRow.index}
+              ref={virtualizer.measureElement}
+              className="absolute top-0 left-0 w-full"
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
+            >
+              {children(item, virtualRow.index)}
+            </div>
+          )
+        })}
       </div>
     </PanelScroll>
   )
@@ -114,8 +122,12 @@ export function VirtualizedTable<T>({
     estimateSize: () => estimateSize,
     overscan,
     enabled: !!scrollEl && !empty,
-    getItemKey: (index) =>
-      getItemKey ? getItemKey(items[index], index) : index,
+    getItemKey: (index) => {
+      const item = items[index]
+      return item !== undefined && getItemKey
+        ? getItemKey(item, index)
+        : index
+    },
   })
 
   const virtualRows = virtualizer.getVirtualItems()
@@ -141,11 +153,15 @@ export function VirtualizedTable<T>({
       rows = (
         <>
           <SpacerRow colSpan={colSpan} height={paddingTop} />
-          {virtualRows.map((virtualRow) => (
-            <Fragment key={virtualRow.key}>
-              {children(items[virtualRow.index], virtualRow.index)}
-            </Fragment>
-          ))}
+          {virtualRows.map((virtualRow) => {
+            const item = items[virtualRow.index]
+            if (item === undefined) return null
+            return (
+              <Fragment key={virtualRow.key}>
+                {children(item, virtualRow.index)}
+              </Fragment>
+            )
+          })}
           <SpacerRow colSpan={colSpan} height={paddingBottom} />
         </>
       )

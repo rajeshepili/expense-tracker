@@ -4,6 +4,15 @@ export type AccountType = 'asset' | 'liability'
 export type TransferDirection = 'out' | 'in'
 export type RecurrenceCadence = 'weekly' | 'monthly' | 'yearly'
 
+export const isTransactionType = (v: string): v is TransactionType =>
+  v === 'expense' || v === 'income' || v === 'transfer'
+
+export const isCategoryType = (v: string): v is CategoryType =>
+  v === 'expense' || v === 'income'
+
+export const isRecurrenceCadence = (v: string): v is RecurrenceCadence =>
+  v === 'weekly' || v === 'monthly' || v === 'yearly'
+
 export type LedgerTransaction = {
   id: string
   description: string

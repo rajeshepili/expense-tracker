@@ -43,4 +43,27 @@ describe('transaction defaults', () => {
     window.localStorage.setItem(STORAGE_KEY, '{not-json')
     expect(readTransactionDefaults()).toEqual(emptyDefaults)
   })
+
+  it('falls back when stored JSON has the wrong shape', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ type: 42, categoryIdByType: 'nope', paymentMethodId: [] }),
+    )
+    expect(readTransactionDefaults()).toEqual(emptyDefaults)
+  })
+
+  it('accepts a valid older Partial shape', () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        type: 'income',
+        categoryIdByType: { income: 'salary' },
+      }),
+    )
+    expect(readTransactionDefaults()).toEqual({
+      type: 'income',
+      categoryIdByType: { income: 'salary' },
+      paymentMethodId: '',
+    })
+  })
 })

@@ -1,4 +1,4 @@
-import type { AnimationPlaybackControls, DOMKeyframesDefinition } from 'motion'
+import type { AnimationPlaybackControls, DOMKeyframesDefinition, animate } from 'motion'
 import { prefersReducedMotion } from './reduced'
 import { chromeReduced, chromeSpring } from './spring'
 
@@ -6,7 +6,7 @@ const runs = new WeakMap<Element, AnimationPlaybackControls>()
 
 export type ChromeKeyframes = DOMKeyframesDefinition
 
-type AnimateFn = typeof import('motion').animate
+type AnimateFn = typeof animate
 
 let animateFn: AnimateFn | null = null
 let animateLoading: Promise<AnimateFn> | null = null

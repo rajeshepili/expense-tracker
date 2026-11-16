@@ -38,6 +38,7 @@ export async function ensureSettingsRow() {
     .from(settings)
     .where(eq(settings.id, 'default'))
     .limit(1)
+  if (!created) throw new Error('Failed to create settings row')
   return created
 }
 
@@ -46,11 +47,11 @@ export async function needsOnboarding() {
   if (row.seededAt) return false
 
   const db = await getDb()
-  const [{ value: categoryCount }] = await db
+  const [categoryCountRow] = await db
     .select({ value: count() })
     .from(categories)
 
-  if (categoryCount > 0) {
+  if ((categoryCountRow?.value ?? 0) > 0) {
     await db
       .update(settings)
       .set({ seededAt: new Date() })

@@ -19,6 +19,7 @@ import { transactionMeta } from '#/lib/ledger-form'
 import { useFlipList } from '#/hooks/use-flip-list'
 import { useIsCompact, useIsMobile } from '#/hooks/use-media-query'
 import { cn } from 'cn'
+import { flipEnterDelayStyle } from '#/lib/css-vars'
 import type { LedgerTransaction } from '#/lib/types'
 
 const TABLET_ROW_SIZE = 60
@@ -265,11 +266,7 @@ export function LedgerLists({
             data-flip-enter={state === 'enter' ? '' : undefined}
             data-flip-exit={state === 'exit' ? '' : undefined}
             style={
-              state === 'enter'
-                ? {
-                    ['--flip-enter-delay' as string]: `${Math.min(index, 8) * 40}ms`,
-                  }
-                : undefined
+              state === 'enter' ? flipEnterDelayStyle(index) : undefined
             }
             className="pressable-row [@media(hover:hover)]:hover:bg-muted/40"
             onClick={

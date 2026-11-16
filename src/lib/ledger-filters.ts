@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { LedgerFilterChip } from '#/features/ledger/ledger-filters'
-import type { TransactionType } from '#/lib/types'
+import type { LedgerSearch, TransactionType } from '#/lib/types'
 import { currentYearMonth } from '#/lib/finance'
 
 function typeFromSearch(type: string | undefined): 'all' | TransactionType {
@@ -10,18 +10,15 @@ function typeFromSearch(type: string | undefined): 'all' | TransactionType {
 }
 
 interface UseLedgerFiltersArgs {
-  search: {
-    month?: string
-    category?: string
-    method?: string
-    type?: TransactionType
-    q?: string
-  }
+  search: LedgerSearch
   categories: { id: string; name: string }[]
   methods: { id: string; name: string }[]
   /** Authoritative totals from SQL summary (not the paginated rows). */
   totals: { income: number; expenses: number }
-  onNavigate: (opts: { search: any; replace?: boolean }) => void
+  onNavigate: (opts: {
+    search: LedgerSearch | ((prev: LedgerSearch) => LedgerSearch)
+    replace?: boolean
+  }) => void
 }
 
 export function useLedgerFilters({
@@ -44,7 +41,7 @@ export function useLedgerFilters({
   function setFilter(next: 'all' | TransactionType) {
     setFilterState(next)
     onNavigate({
-      search: (prev: any) => {
+      search: (prev: LedgerSearch) => {
         const nextSearch = { ...prev }
         if (next === 'all') delete nextSearch.type
         else nextSearch.type = next
@@ -70,7 +67,7 @@ export function useLedgerFilters({
 
   function stripComposerSearch() {
     onNavigate({
-      search: (prev: any) => {
+      search: (prev: LedgerSearch) => {
         const { new: _new, edit: _edit, ...rest } = prev
         return rest
       },
@@ -98,7 +95,7 @@ export function useLedgerFilters({
     }
     if (key === 'all-months') {
       onNavigate({
-        search: (prev: any) => {
+        search: (prev: LedgerSearch) => {
           const next = { ...prev }
           delete next.month
           return next
@@ -109,7 +106,7 @@ export function useLedgerFilters({
     }
     if (key === 'category') {
       onNavigate({
-        search: (prev: any) => {
+        search: (prev: LedgerSearch) => {
           const next = { ...prev }
           delete next.category
           return next
@@ -120,7 +117,7 @@ export function useLedgerFilters({
     }
     if (key === 'method') {
       onNavigate({
-        search: (prev: any) => {
+        search: (prev: LedgerSearch) => {
           const next = { ...prev }
           delete next.method
           return next

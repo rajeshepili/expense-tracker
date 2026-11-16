@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
+import { flipEnterDelayStyle } from '#/lib/css-vars'
 import {
   Item,
   ItemActions,
@@ -80,9 +81,7 @@ export function MobileListRow({
       data-flip-exit={flip?.state === 'exit' ? '' : undefined}
       style={
         flip?.state === 'enter'
-          ? {
-              ['--flip-enter-delay' as string]: `${Math.min(flip.index ?? 0, 8) * 40}ms`,
-            }
+          ? flipEnterDelayStyle(flip.index ?? 0)
           : undefined
       }
       className={cn(

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ScriptOnce } from '@tanstack/react-router'
 import { motion } from '#/lib/motion'
+import { asViewTransitionDocument } from '#/lib/motion/view-transition-document'
 
 type Theme = 'dark' | 'light' | 'system'
 type ResolvedTheme = 'dark' | 'light'
@@ -141,9 +142,7 @@ function withThemeTransition(
   }
   safety = window.setTimeout(release, THEME_MOTION_MS + 180)
 
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => { finished: Promise<void> }
-  }
+  const doc = asViewTransitionDocument()
 
   if (typeof doc.startViewTransition === 'function') {
     // beginTheme already starts the VT — pass the DOM update directly

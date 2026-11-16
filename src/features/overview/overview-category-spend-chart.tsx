@@ -92,7 +92,7 @@ function prepareSlices(
     share: whole > 0 ? row.amount / whole : 0,
     color: row.isRemainder
       ? 'var(--muted-foreground)'
-      : CHART_COLORS[index % CHART_COLORS.length],
+      : (CHART_COLORS[index % CHART_COLORS.length] ?? CHART_COLORS[0]),
   }))
 }
 

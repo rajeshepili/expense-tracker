@@ -10,7 +10,9 @@ type ThemeChoice = (typeof THEME_ORDER)[number]
 
 function nextTheme(current: string): ThemeChoice {
   const index = THEME_ORDER.indexOf(current as ThemeChoice)
-  return THEME_ORDER[index === -1 ? 0 : (index + 1) % THEME_ORDER.length]
+  const next =
+    THEME_ORDER[index === -1 ? 0 : (index + 1) % THEME_ORDER.length]
+  return next ?? 'light'
 }
 
 function originFromButton(el: HTMLButtonElement): ThemeOrigin {

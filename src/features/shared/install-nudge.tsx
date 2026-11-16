@@ -31,13 +31,10 @@ export function InstallNudge() {
       setShow(true)
     }
 
-    window.addEventListener('beforeinstallprompt', handler as EventListener)
+    window.addEventListener('beforeinstallprompt', handler)
 
     return () => {
-      window.removeEventListener(
-        'beforeinstallprompt',
-        handler as EventListener,
-      )
+      window.removeEventListener('beforeinstallprompt', handler)
     }
   }, [])
 

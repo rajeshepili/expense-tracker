@@ -1,7 +1,7 @@
 export function soleAccountId(
   accounts: ReadonlyArray<{ id: string }>,
 ): string | null {
-  return accounts.length === 1 ? accounts[0].id : null
+  return accounts.length === 1 ? (accounts[0]?.id ?? null) : null
 }
 
 export function canTransferBetweenAccounts(

@@ -1,6 +1,11 @@
 import { ValidationError } from '#/lib/errors'
 import { isCurrencyCode, money } from './currency'
 
+export function coerceFiniteNumber(value: unknown, fallback = 0): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : fallback
+}
+
 /**
  * Parse a money string as ≥ 0 (budget / starting balance).
  * Uses `Number(...)` + `Number.isFinite` — scientific notation like `1e2` is accepted.

@@ -268,7 +268,25 @@ export async function getOverview(yearMonth = currentYearMonth()) {
     const projection = projectRestOfMonth(activeRecurring)
 
     const today = todayIso()
-    const recurringRows = activeRecurring as RecurringExpenseRow[]
+    const recurringRows: RecurringExpenseRow[] = activeRecurring.map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind === 'income' ? 'income' : 'expense',
+      category: row.category,
+      categoryId: row.categoryId,
+      amount: row.amount,
+      remainingAmount: row.remainingAmount,
+      cadence:
+        row.cadence === 'weekly' || row.cadence === 'yearly'
+          ? row.cadence
+          : 'monthly',
+      nextDate: row.nextDate,
+      active: Boolean(row.active),
+      paymentMethod: row.paymentMethod,
+      paymentMethodId: row.paymentMethodId,
+      accountId: row.accountId,
+      account: row.account,
+    }))
     const dueRecurring = recurringRows.filter((row) => {
       if (row.kind !== 'expense') return false
       if (row.nextDate < monthDates.from || row.nextDate >= monthDates.to) return false

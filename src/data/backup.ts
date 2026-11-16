@@ -24,7 +24,11 @@ function validateSqliteHeader(file: File): Promise<void> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
-      const header = new Uint8Array(reader.result as ArrayBuffer, 0, 16)
+      if (!(reader.result instanceof ArrayBuffer)) {
+        reject(new Error('Could not read file'))
+        return
+      }
+      const header = new Uint8Array(reader.result, 0, 16)
       const text = new TextDecoder().decode(header)
       if (text === SQLITE_MAGIC) {
         resolve()

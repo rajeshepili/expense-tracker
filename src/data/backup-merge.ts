@@ -23,6 +23,7 @@ import type {
   SavingsSnapshot,
   MonthlyBudgetSnapshot,
 } from '#/lib/backup-merge'
+import { coerceFiniteNumber } from '#/lib/finance'
 
 function toDate(unixSeconds: number | null | undefined): Date | null {
   if (unixSeconds == null || !Number.isFinite(unixSeconds)) return null
@@ -31,8 +32,7 @@ function toDate(unixSeconds: number | null | undefined): Date | null {
 }
 
 function num(value: unknown, fallback = 0): number {
-  const n = typeof value === 'number' ? value : Number(value)
-  return Number.isFinite(n) ? n : fallback
+  return coerceFiniteNumber(value, fallback)
 }
 
 function str(value: unknown): string {

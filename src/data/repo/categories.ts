@@ -111,16 +111,17 @@ export async function deleteCategory(
       .limit(1)
     if (!category) throw new NotFoundError('Category')
 
-    const [{ value: transactionCount }] = await db
+    const [transactionCountRow] = await db
       .select({ value: count() })
       .from(transactions)
       .where(eq(transactions.categoryId, id))
-    const [{ value: recurringCount }] = await db
+    const [recurringCountRow] = await db
       .select({ value: count() })
       .from(recurringExpenses)
       .where(eq(recurringExpenses.categoryId, id))
 
-    const usedBy = (transactionCount ?? 0) + (recurringCount ?? 0)
+    const usedBy =
+      (transactionCountRow?.value ?? 0) + (recurringCountRow?.value ?? 0)
     if (usedBy > 0) {
       const replacementId = options?.replacementCategoryId
       if (!replacementId) {

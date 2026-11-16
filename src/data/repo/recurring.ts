@@ -154,7 +154,7 @@ export async function recordRecurringPayment(
         ? bill.nextDate
         : advanceRecurringDate(recordDate, bill.cadence)
 
-    const [tx] = await db.transaction(async (txDb) => {
+    const tx = await db.transaction(async (txDb) => {
       const [row] = await txDb
         .insert(transactions)
         .values(
@@ -172,6 +172,7 @@ export async function recordRecurringPayment(
           }),
         )
         .returning({ id: transactions.id })
+      if (!row) throw new Error('Failed to record recurring payment')
 
       await txDb
         .update(recurringExpenses)
@@ -182,7 +183,7 @@ export async function recordRecurringPayment(
         )
         .where(eq(recurringExpenses.id, id))
 
-      return [row] as const
+      return row
     })
 
     if (settlement.kind === 'partial') {

@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from './reduced'
 import type { MonthDirection } from './directions'
+import { asViewTransitionDocument } from './view-transition-document'
 
 export type VtKind = 'page' | 'month' | 'theme'
 
@@ -40,9 +41,7 @@ export function startVT(args: StartVtArgs): ViewTransition | undefined {
     update()
     return undefined
   }
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void) => ViewTransition
-  }
+  const doc = asViewTransitionDocument()
   if (typeof doc.startViewTransition !== 'function') {
     update()
     return undefined
@@ -55,8 +54,5 @@ export function startVT(args: StartVtArgs): ViewTransition | undefined {
 
 export function activeViewTransition(): ViewTransition | null {
   if (typeof document === 'undefined') return null
-  const doc = document as Document & {
-    activeViewTransition?: ViewTransition | null
-  }
-  return doc.activeViewTransition ?? null
+  return asViewTransitionDocument().activeViewTransition ?? null
 }
